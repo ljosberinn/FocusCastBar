@@ -25,12 +25,20 @@ EventUtil.ContinueOnAddOnLoaded(addonName, function()
 	---@type AdvancedFocusCastBarSettings
 	AdvancedFocusCastBarSaved.Settings = AdvancedFocusCastBarSaved.Settings or {}
 
-	for key, value in pairs(Private.Settings.GetDefaultSettings()) do
+	local defaults = Private.Settings.GetDefaultSettings()
+
+	for key, value in pairs(defaults) do
 		if
 			AdvancedFocusCastBarSaved.Settings[key] == nil
 			or (key ~= "CustomSound" and type(value) ~= type(AdvancedFocusCastBarSaved.Settings[key]))
 		then
 			AdvancedFocusCastBarSaved.Settings[key] = value
+		end
+	end
+
+	for id, value in pairs(defaults.FeatureFlags) do
+		if AdvancedFocusCastBarSaved.Settings.FeatureFlags[id] == nil then
+			AdvancedFocusCastBarSaved.Settings.FeatureFlags[id] = value
 		end
 	end
 

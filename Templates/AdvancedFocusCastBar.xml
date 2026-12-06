@@ -50,6 +50,26 @@
                     </StatusBar>
                 </Frames>
             </StatusBar>
+            <Frame parentKey="InterruptCooldown" hidden="true">
+                <Anchors>
+                    <Anchor point="TOPRIGHT" />
+                    <Anchor point="BOTTOMRIGHT" />
+                </Anchors>
+                <Layers>
+                    <Layer level="ARTWORK">
+                        <Texture parentKey="Icon" setAllPoints="true">
+                            <TexCoords left="0.06" right="0.94" top="0.06" bottom="0.94" />
+                        </Texture>
+                        <!-- SetDesaturation needs a Quantity-tagged secret, so on-cooldown state toggles this copy's alpha instead -->
+                        <Texture parentKey="DesaturatedIcon" setAllPoints="true" desaturated="true" alpha="0">
+                            <TexCoords left="0.06" right="0.94" top="0.06" bottom="0.94" />
+                        </Texture>
+                    </Layer>
+                </Layers>
+                <Frames>
+                    <Cooldown parentKey="Cooldown" inherits="CooldownFrameTemplate" />
+                </Frames>
+            </Frame>
             <Frame parentKey="Border" inherits="BackdropTemplate">
                 <Anchors>
                     <Anchor point="TOPLEFT" x="-1" y="1" />

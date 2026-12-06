@@ -137,6 +137,7 @@ L.Settings.FeatureFlagLabels = {
 	[Private.Enum.FeatureFlag.UnfillChannels] = "引導法術（反向）填充",
 	[Private.Enum.FeatureFlag.HideWhenUninterruptible] = "僅在可打斷且你能打斷時顯示",
 	[Private.Enum.FeatureFlag.PlayTTSOnCastStart] = "施法開始時播放語音",
+	[Private.Enum.FeatureFlag.ShowInterruptCooldown] = "顯示打斷冷卻",
 }
 L.Settings.FeatureFlagSettingTitles = {
 	[Private.Enum.FeatureFlag.ShowIcon] = "更多資訊請將滑鼠移至左側的「功能」上",
