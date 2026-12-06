@@ -60,6 +60,7 @@ function Private.Settings.GetDefaultSettings()
 			[Private.Enum.FeatureFlag.UnfillChannels] = true,
 			[Private.Enum.FeatureFlag.HideWhenUninterruptible] = false,
 			[Private.Enum.FeatureFlag.PlayTTSOnCastStart] = false,
+			[Private.Enum.FeatureFlag.ShowInterruptCooldown] = true,
 		},
 		CustomTTSOnCastStartText = "",
 		CustomSound = -1,

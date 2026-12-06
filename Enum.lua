@@ -103,4 +103,5 @@ Private.Enum.FeatureFlag = {
 	UnfillChannels = 12,
 	HideWhenUninterruptible = 13,
 	PlayTTSOnCastStart = 14,
+	ShowInterruptCooldown = 15,
 }

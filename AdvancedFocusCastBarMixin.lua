@@ -67,6 +67,8 @@ function AdvancedFocusCastBarMixin:OnLoad()
 	do
 		self.CastBar.InterruptBar.Tick = self.CastBar.InterruptBar:CreateTexture()
 
+		PixelUtil.SetRoundLayoutToNearestPixelRecursively(self, true)
+
 		self.CastBar.InterruptBar.Tick:SetColorTexture(
 			self.colors.InterruptTick.r,
 			self.colors.InterruptTick.g,
@@ -84,13 +86,15 @@ function AdvancedFocusCastBarMixin:OnLoad()
 
 		self.CastBar:SetStatusBarTexture(AdvancedFocusCastBarSaved.Settings.Texture)
 
-		PixelUtil.SetSize(self, AdvancedFocusCastBarSaved.Settings.Width, AdvancedFocusCastBarSaved.Settings.Height)
-		PixelUtil.SetSize(
-			self.Icon,
-			AdvancedFocusCastBarSaved.Settings.Height,
-			AdvancedFocusCastBarSaved.Settings.Height
-		)
-		self:AdjustIconLayout(AdvancedFocusCastBarSaved.Settings.FeatureFlags[Private.Enum.FeatureFlag.ShowIcon])
+		self.InterruptCooldown.Cooldown:SetCountdownMillisecondsThreshold(3)
+		-- action buttons gate countdown numbers behind the countdownForCooldowns CVar; this element is pointless without them
+		self.InterruptCooldown.Cooldown:SetHideCountdownNumbers(false)
+		self.InterruptCooldown.Cooldown:SetScript("OnCooldownDone", function()
+			self.InterruptCooldown.DesaturatedIcon:SetAlpha(0)
+		end)
+
+		self:SetSize(AdvancedFocusCastBarSaved.Settings.Width, AdvancedFocusCastBarSaved.Settings.Height)
+		self:AdjustIconLayout()
 		self:AdjustSpellNameTextWidth()
 
 		do
@@ -1004,6 +1008,10 @@ function AdvancedFocusCastBarMixin:OnLoad()
 						Private.Enum.FeatureFlag.HideWhenUninterruptible,
 					}
 
+					if RejectsUntaggedSecrets then
+						table.insert(order, 2, Private.Enum.FeatureFlag.ShowInterruptCooldown)
+					end
+
 					for index, id in ipairs(order) do
 						local title = L.FeatureFlagSettingTitles[id]
 
@@ -1557,6 +1565,7 @@ function AdvancedFocusCastBarMixin:OnLoad()
 	end
 
 	self:ToggleTargetMarkerIntegration()
+	self:ToggleInterruptCooldownIntegration()
 	self:ToggleUnitIntegration()
 	self:SetFrameStrata("HIGH")
 end
@@ -1578,10 +1587,11 @@ function AdvancedFocusCastBarMixin:AdjustSpellNameTextWidth()
 	local iconSize = AdvancedFocusCastBarSaved.Settings.FeatureFlags[Private.Enum.FeatureFlag.ShowIcon]
 		and AdvancedFocusCastBarSaved.Settings.Height
 		or 0
+	local interruptCooldownSize = self:ShouldShowInterruptCooldown() and AdvancedFocusCastBarSaved.Settings.Height or 0
 	local castTimeSize = AdvancedFocusCastBarSaved.Settings.FeatureFlags[Private.Enum.FeatureFlag.ShowCastTime]
 		and 2 * AdvancedFocusCastBarSaved.Settings.Height
 		or 0
-	local maxWidth = AdvancedFocusCastBarSaved.Settings.Width - 4 - iconSize - castTimeSize
+	local maxWidth = AdvancedFocusCastBarSaved.Settings.Width - 4 - iconSize - interruptCooldownSize - castTimeSize
 
 	self.CastBar.SpellNameText:SetWidth(maxWidth)
 end
@@ -1694,74 +1704,93 @@ function AdvancedFocusCastBarMixin:MaybePlayCastStartTTS()
 	end
 end
 
-function AdvancedFocusCastBarMixin:AdjustIconLayout(shown)
+function AdvancedFocusCastBarMixin:AdjustIconLayout()
+	local height = AdvancedFocusCastBarSaved.Settings.Height
+	local showIcon = AdvancedFocusCastBarSaved.Settings.FeatureFlags[Private.Enum.FeatureFlag.ShowIcon]
+	local showInterruptCooldown = self:ShouldShowInterruptCooldown()
+
+	self.Icon:SetSize(height, height)
+	self.InterruptCooldown:SetSize(height, height)
+	self.Icon:SetShown(showIcon)
+	self.InterruptCooldown:SetShown(showInterruptCooldown)
+
 	self.CastBar:ClearAllPoints()
 
-	PixelUtil.SetSize(self.Icon, AdvancedFocusCastBarSaved.Settings.Height, AdvancedFocusCastBarSaved.Settings.Height)
-
-	if shown then
-		self.Icon:ClearAllPoints()
-		self.Icon:SetPoint("TOPLEFT", self, "TOPLEFT", 0, 0)
-		self.Icon:SetPoint("BOTTOMLEFT", self, "BOTTOMLEFT", 0, 0)
-		self.Icon:Show()
-
+	if showIcon then
 		self.CastBar:SetPoint("TOPLEFT", self.Icon, "TOPRIGHT", 0, 0)
-		self.CastBar:SetPoint("BOTTOMRIGHT", self, "BOTTOMRIGHT", 0, 0)
-
-		local adjustedWidth = AdvancedFocusCastBarSaved.Settings.Width - AdvancedFocusCastBarSaved.Settings.Height
-		PixelUtil.SetSize(self.CastBar, adjustedWidth, AdvancedFocusCastBarSaved.Settings.Height)
-		PixelUtil.SetSize(self.CastBar.Mask, adjustedWidth, AdvancedFocusCastBarSaved.Settings.Height)
-		PixelUtil.SetSize(self.CastBar.Positioner, adjustedWidth, AdvancedFocusCastBarSaved.Settings.Height)
-		PixelUtil.SetSize(self.CastBar.InterruptBar, adjustedWidth, AdvancedFocusCastBarSaved.Settings.Height)
-		PixelUtil.SetSize(
-			self.CastBar.InterruptBar.Tick,
-			AdvancedFocusCastBarSaved.Settings.TickWidth,
-			AdvancedFocusCastBarSaved.Settings.Height
-		)
 	else
-		self.Icon:Hide()
-
 		self.CastBar:SetPoint("TOPLEFT", self, "TOPLEFT", 0, 0)
+	end
+
+	if showInterruptCooldown then
+		self.CastBar:SetPoint("BOTTOMRIGHT", self.InterruptCooldown, "BOTTOMLEFT", 0, 0)
+	else
 		self.CastBar:SetPoint("BOTTOMRIGHT", self, "BOTTOMRIGHT", 0, 0)
+	end
 
-		PixelUtil.SetSize(
-			self.CastBar,
-			AdvancedFocusCastBarSaved.Settings.Width,
-			AdvancedFocusCastBarSaved.Settings.Height
-		)
+	local adjustedWidth = AdvancedFocusCastBarSaved.Settings.Width
+		- (showIcon and height or 0)
+		- (showInterruptCooldown and height or 0)
 
-		PixelUtil.SetSize(
-			self.CastBar.Mask,
-			AdvancedFocusCastBarSaved.Settings.Width,
-			AdvancedFocusCastBarSaved.Settings.Height
-		)
-		PixelUtil.SetSize(
-			self.CastBar.Positioner,
-			AdvancedFocusCastBarSaved.Settings.Width,
-			AdvancedFocusCastBarSaved.Settings.Height
-		)
-		PixelUtil.SetSize(
-			self.CastBar.InterruptBar,
-			AdvancedFocusCastBarSaved.Settings.Width,
-			AdvancedFocusCastBarSaved.Settings.Height
-		)
-		PixelUtil.SetSize(
-			self.CastBar.InterruptBar.Tick,
-			AdvancedFocusCastBarSaved.Settings.TickWidth,
-			AdvancedFocusCastBarSaved.Settings.Height
-		)
+	self.CastBar:SetSize(adjustedWidth, height)
+	self.CastBar.Mask:SetSize(adjustedWidth, height)
+	self.CastBar.Positioner:SetSize(adjustedWidth, height)
+	self.CastBar.InterruptBar:SetSize(adjustedWidth, height)
+	self.CastBar.InterruptBar.Tick:SetSize(AdvancedFocusCastBarSaved.Settings.TickWidth, height)
+end
+
+function AdvancedFocusCastBarMixin:ShouldShowInterruptCooldown()
+	return RejectsUntaggedSecrets
+		and self.interruptId ~= nil
+		and AdvancedFocusCastBarSaved.Settings.FeatureFlags[Private.Enum.FeatureFlag.ShowInterruptCooldown] == true
+end
+
+function AdvancedFocusCastBarMixin:ToggleInterruptCooldownIntegration()
+	if
+		RejectsUntaggedSecrets
+		and AdvancedFocusCastBarSaved.Settings.FeatureFlags[Private.Enum.FeatureFlag.ShowInterruptCooldown]
+	then
+		self:RegisterEvent("SPELL_UPDATE_COOLDOWN")
+		self:RegisterEvent("PET_BAR_UPDATE_COOLDOWN")
+	else
+		self:UnregisterEvent("SPELL_UPDATE_COOLDOWN")
+		self:UnregisterEvent("PET_BAR_UPDATE_COOLDOWN")
+	end
+end
+
+function AdvancedFocusCastBarMixin:UpdateInterruptCooldown()
+	if not self:ShouldShowInterruptCooldown() then
+		return
+	end
+
+	-- ignoreGCD: on-GCD interrupts like Avenger's Shield would otherwise swipe after every other cast while ready
+	local duration = C_Spell.GetSpellCooldownDuration(self.interruptId, true)
+
+	if duration == nil then
+		self.InterruptCooldown.Cooldown:Clear()
+		self.InterruptCooldown.DesaturatedIcon:SetAlpha(0)
+	else
+		self.InterruptCooldown.Cooldown:SetCooldownFromDurationObject(duration)
+		self.InterruptCooldown.DesaturatedIcon:SetAlphaFromBoolean(duration:IsZero(), 0, 1)
+	end
+end
+
+function AdvancedFocusCastBarMixin:OnSpellUpdateCooldown()
+	-- the bar refreshes on show anyway, and the edit mode preview drives its own cooldown
+	if self:IsShown() and self.demoInterval == nil then
+		self:UpdateInterruptCooldown()
 	end
 end
 
 function AdvancedFocusCastBarMixin:OnSettingsChange(key, value)
 	if key == Private.Enum.Setting.Width then
 		self:SetWidth(value)
-		self:AdjustIconLayout(AdvancedFocusCastBarSaved.Settings.FeatureFlags[Private.Enum.FeatureFlag.ShowIcon])
+		self:AdjustIconLayout()
 		self:AdjustSpellNameTextWidth()
 		self:RefreshGlow()
 	elseif key == Private.Enum.Setting.Height then
 		self:SetHeight(value)
-		self:AdjustIconLayout(AdvancedFocusCastBarSaved.Settings.FeatureFlags[Private.Enum.FeatureFlag.ShowIcon])
+		self:AdjustIconLayout()
 		self:AdjustSpellNameTextWidth()
 		self:RefreshGlow()
 	elseif key == Private.Enum.Setting.Opacity then
@@ -1803,8 +1832,13 @@ function AdvancedFocusCastBarMixin:OnSettingsChange(key, value)
 	elseif key == Private.Enum.Setting.FeatureFlag then
 		for index, id in ipairs(value) do
 			if id == Private.Enum.FeatureFlag.ShowIcon then
-				self:AdjustIconLayout(AdvancedFocusCastBarSaved.Settings.FeatureFlags[id])
+				self:AdjustIconLayout()
 				self:AdjustSpellNameTextWidth()
+			elseif id == Private.Enum.FeatureFlag.ShowInterruptCooldown then
+				self:ToggleInterruptCooldownIntegration()
+				self:AdjustIconLayout()
+				self:AdjustSpellNameTextWidth()
+				self:UpdateInterruptCooldown()
 			elseif id == Private.Enum.FeatureFlag.ShowCastTime then
 				self.CastBar.CastTimeText:SetShown(AdvancedFocusCastBarSaved.Settings.FeatureFlags[id])
 				self:AdjustSpellNameTextWidth()
@@ -1864,9 +1898,13 @@ function AdvancedFocusCastBarMixin:SetFontAndFontSize()
 	local otherSize = AdvancedFocusCastBarSaved.Settings.SecondaryFontScale
 		* AdvancedFocusCastBarSaved.Settings.FontSize
 
+	local countdownText = self.InterruptCooldown.Cooldown:GetCountdownFontString()
+
 	local fontStrings = {
 		[self.CastBar.CastTimeText] = AdvancedFocusCastBarSaved.Settings.FontSize,
 		[self.CastBar.SpellNameText] = AdvancedFocusCastBarSaved.Settings.FontSize,
+		-- slightly smaller so sub-3s values don't clip
+		[countdownText] = AdvancedFocusCastBarSaved.Settings.FontSize * 0.85,
 		[self.CustomElementsFrame.TargetNameText] = otherSize,
 		[self.CustomElementsFrame.InterruptSourceText] = otherSize,
 	}
@@ -1898,7 +1936,11 @@ function AdvancedFocusCastBarMixin:SetFontAndFontSize()
 			fontString:SetShadowOffset(0, 0)
 		end
 
-		if fontString ~= self.CastBar.CastTimeText and fontString ~= self.CastBar.SpellNameText then
+		if
+			fontString ~= self.CastBar.CastTimeText
+			and fontString ~= self.CastBar.SpellNameText
+			and fontString ~= countdownText
+		then
 			fontString:ClearAllPoints()
 			fontString:SetPoint(AdvancedFocusCastBarSaved.Settings.CustomTextsPosition, 0, targetYOffset)
 		end
@@ -2300,6 +2342,7 @@ function AdvancedFocusCastBarMixin:ProcessCastInformation()
 	-- presence means we're in edit mode
 	if self.demoInterval == nil then
 		self:UpdateTargetMarker()
+		self:UpdateInterruptCooldown()
 
 		if self.interruptId ~= nil then
 			local interruptDuration = C_Spell.GetSpellCooldownDuration(self.interruptId)
@@ -2350,6 +2393,17 @@ function AdvancedFocusCastBarMixin:ProcessCastInformation()
 			end
 		else
 			self.CustomElementsFrame.TargetMarker:Hide()
+		end
+
+		if self:ShouldShowInterruptCooldown() then
+			if math.random(0, 1) == 1 then
+				-- outlasts the 3s preview loop so both the whole-second and sub-3s countdown formats show
+				self.InterruptCooldown.Cooldown:SetCooldown(GetTime(), 5)
+				self.InterruptCooldown.DesaturatedIcon:SetAlpha(1)
+			else
+				self.InterruptCooldown.Cooldown:Clear()
+				self.InterruptCooldown.DesaturatedIcon:SetAlpha(0)
+			end
 		end
 
 		local name = UnitName("player")
@@ -2632,6 +2686,15 @@ function AdvancedFocusCastBarMixin:OnZoneOrSpecChanged(event)
 	if nextInterruptId ~= self.interruptId then
 		self.interruptId = nextInterruptId
 
+		if nextInterruptId ~= nil then
+			local texture = C_Spell.GetSpellTexture(nextInterruptId)
+			self.InterruptCooldown.Icon:SetTexture(texture)
+			self.InterruptCooldown.DesaturatedIcon:SetTexture(texture)
+		end
+
+		self:AdjustIconLayout()
+		self:AdjustSpellNameTextWidth()
+
 		Private.EventRegistry:TriggerEvent(Private.Enum.Events.SETTING_CHANGED, Private.Enum.Setting.FeatureFlag, {
 			Private.Enum.FeatureFlag.HideWhenUninterruptible,
 		})
@@ -2704,6 +2767,9 @@ do
 		UNIT_SPELLCAST_NOT_INTERRUPTIBLE = AdvancedFocusCastBarMixin.OnInterruptibleChanged,
 
 		RAID_TARGET_UPDATE = AdvancedFocusCastBarMixin.OnRaidTargetUpdate,
+
+		SPELL_UPDATE_COOLDOWN = AdvancedFocusCastBarMixin.OnSpellUpdateCooldown,
+		PET_BAR_UPDATE_COOLDOWN = AdvancedFocusCastBarMixin.OnSpellUpdateCooldown,
 
 		ZONE_CHANGED_NEW_AREA = AdvancedFocusCastBarMixin.OnZoneOrSpecChanged,
 		LOADING_SCREEN_DISABLED = AdvancedFocusCastBarMixin.OnZoneOrSpecChanged,

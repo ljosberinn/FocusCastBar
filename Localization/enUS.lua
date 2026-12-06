@@ -141,6 +141,7 @@ L.Settings.FeatureFlagLabels = {
 	[Private.Enum.FeatureFlag.UnfillChannels] = "(Un)Fill Channels",
 	[Private.Enum.FeatureFlag.HideWhenUninterruptible] = "Only show when interruptible & can interrupt",
 	[Private.Enum.FeatureFlag.PlayTTSOnCastStart] = "Play TTS/Sound on Cast Start",
+	[Private.Enum.FeatureFlag.ShowInterruptCooldown] = "Show Interrupt Cooldown",
 }
 L.Settings.FeatureFlagSettingTitles = {
 	[Private.Enum.FeatureFlag.ShowIcon] = "For more info, hover 'Features' on the left",

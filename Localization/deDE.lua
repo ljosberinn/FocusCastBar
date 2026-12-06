@@ -142,6 +142,7 @@ L.Settings.FeatureFlagLabels = {
 	[Private.Enum.FeatureFlag.UnfillChannels] = "Kanalisierungszauberanimation leert statt füllt",
 	[Private.Enum.FeatureFlag.HideWhenUninterruptible] = "Nur anzeigen wenn unterbrechbar & kann unterbrechen",
 	[Private.Enum.FeatureFlag.PlayTTSOnCastStart] = "Text-zu-Sprache/Ton bei Beginn eines Zaubers abspielen",
+	[Private.Enum.FeatureFlag.ShowInterruptCooldown] = "Zeige Unterbrechungsabklingzeit",
 }
 L.Settings.FeatureFlagSettingTitles = {
 	[Private.Enum.FeatureFlag.ShowIcon] = "'Features' links hat weitere Infos im Tooltip",

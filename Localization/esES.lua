@@ -142,6 +142,7 @@ L.Settings.FeatureFlagLabels = {
 	[Private.Enum.FeatureFlag.UnfillChannels] = "(Des)rellenar canalizaciones",
 	[Private.Enum.FeatureFlag.HideWhenUninterruptible] = "Mostrar solo cuando es interrumpible y puedes interrumpir",
 	[Private.Enum.FeatureFlag.PlayTTSOnCastStart] = "Reproducir TTS al iniciar el lanzamiento",
+	[Private.Enum.FeatureFlag.ShowInterruptCooldown] = "Mostrar reutilización de interrupción",
 }
 L.Settings.FeatureFlagSettingTitles = {
 	[Private.Enum.FeatureFlag.ShowIcon] = "Para más información, pasa el ratón sobre «Funciones» a la izquierda",

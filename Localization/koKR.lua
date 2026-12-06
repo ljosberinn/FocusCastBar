@@ -141,6 +141,7 @@ L.Settings.FeatureFlagLabels = {
 	[Private.Enum.FeatureFlag.UnfillChannels] = "정신집중 막대 (비)채우기",
 	[Private.Enum.FeatureFlag.HideWhenUninterruptible] = "차단 가능하고 차단할 수 있을 때만 표시",
 	[Private.Enum.FeatureFlag.PlayTTSOnCastStart] = "시전 시작 시 음성 재생",
+	[Private.Enum.FeatureFlag.ShowInterruptCooldown] = "차단 재사용 대기시간 표시",
 }
 L.Settings.FeatureFlagSettingTitles = {
 	[Private.Enum.FeatureFlag.ShowIcon] = "자세한 내용은 왼쪽의 '기능'에 마우스를 올려보세요",

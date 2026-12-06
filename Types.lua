@@ -80,6 +80,11 @@
 ---@field TargetNameText FontString
 ---@field InterruptSourceText FontString
 
+---@class AdvancedFocusCastBarInterruptCooldown : Frame
+---@field Icon Texture
+---@field DesaturatedIcon Texture
+---@field Cooldown Cooldown
+
 ---@class AdvancedFocusCastBarBorder : BackdropTemplate
 ---@field _PixelGlow Frame?
 
@@ -95,6 +100,7 @@
 ---@class AdvancedFocusCastBarMixin : Frame
 ---@field Icon Texture
 ---@field CastBar CustomCastBar
+---@field InterruptCooldown AdvancedFocusCastBarInterruptCooldown
 ---@field Border AdvancedFocusCastBarBorder
 ---@field CustomElementsFrame AdvancedFocusCastBarCustomElementsFrame
 ---@field Selection EditModeSelection
@@ -113,7 +119,11 @@
 ---@field ToggleTargetMarkerIntegration fun(self: AdvancedFocusCastBarMixin)
 ---@field UpdateTargetMarker fun(self: AdvancedFocusCastBarMixin)
 ---@field SetTargetMarkerIcon fun(self: AdvancedFocusCastBarMixin, index: number)
----@field AdjustIconLayout fun(self: AdvancedFocusCastBarMixin, shown: boolean)
+---@field AdjustIconLayout fun(self: AdvancedFocusCastBarMixin)
+---@field ShouldShowInterruptCooldown fun(self: AdvancedFocusCastBarMixin): boolean
+---@field ToggleInterruptCooldownIntegration fun(self: AdvancedFocusCastBarMixin)
+---@field UpdateInterruptCooldown fun(self: AdvancedFocusCastBarMixin)
+---@field OnSpellUpdateCooldown fun(self: AdvancedFocusCastBarMixin)
 ---@field OnSettingsChange fun(self: AdvancedFocusCastBarMixin, key: Setting, value: any)
 ---@field ToggleTargetNameVisibility fun(self: AdvancedFocusCastBarMixin)
 ---@field SetFontAndFontSize fun(self: AdvancedFocusCastBarMixin)
@@ -258,6 +268,9 @@ PlayerUtil = {
 ---@class Texture
 ---@field SetVertexColorFromBoolean fun(self: Texture, bool: boolean, colorIfTrue: colorRGBA, colorIfFalse: colorRGBA)
 
+---@class ScriptRegion
+---@field SetRoundLayoutToNearestPixel fun(self: ScriptRegion, enabled: boolean)
+
 ---@class BackdropTemplate : Frame
 ---@field SetShown fun(self: BackdropTemplate, bool: boolean)
 
@@ -274,9 +287,8 @@ IconDataProviderMixin = {
 GAME_LOCALE = nil
 
 PixelUtil = {
-	SetSize =
-		---@param frame Frame|Texture|MaskTexture
-		---@param width number
-		---@param height number
-		function(frame, width, height) end,
+	SetRoundLayoutToNearestPixelRecursively =
+		---@param frame Frame
+		---@param enabled boolean
+		function(frame, enabled) end,
 }

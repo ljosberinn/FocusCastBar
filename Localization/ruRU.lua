@@ -142,6 +142,7 @@ L.Settings.FeatureFlagLabels = {
 	[Private.Enum.FeatureFlag.UnfillChannels] = "(Не)заполнять поддерживаемые заклинания",
 	[Private.Enum.FeatureFlag.HideWhenUninterruptible] = "Показывать только когда можно прервать и есть прерывание",
 	[Private.Enum.FeatureFlag.PlayTTSOnCastStart] = "Воспроизводить озвучку в начале произнесения",
+	[Private.Enum.FeatureFlag.ShowInterruptCooldown] = "Показывать восстановление прерывания",
 }
 L.Settings.FeatureFlagSettingTitles = {
 	[Private.Enum.FeatureFlag.ShowIcon] = "Подробнее — наведите курсор на «Возможности» слева",
