@@ -51,6 +51,8 @@
 ---@field TargetMarkerScale number
 ---@field CustomTTSOnCastStartText string
 ---@field CustomSound number|string
+---@field SeparateTarget boolean
+---@field TargetSettings AdvancedFocusCastBarSettings?
 
 ---@class AdvancedFocusCastBarSettings
 ---@field GetDefaultSettings fun(): AdvancedFocusCastBarSettings

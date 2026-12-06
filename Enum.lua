@@ -73,6 +73,7 @@ Private.Enum.Setting = {
 	SecondaryFontScale = 24,
 	TargetMarkerScale = 25,
 	CustomSound = 26,
+	SeparateTarget = 27,
 }
 
 ---@enum FontFlags

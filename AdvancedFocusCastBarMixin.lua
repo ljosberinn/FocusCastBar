@@ -31,6 +31,7 @@ AdvancedFocusCastBarMixin = {}
 function AdvancedFocusCastBarMixin:OnLoad()
 	self:Hide()
 	self.elapsed = 0
+	self.overrideUnit = self:GetName() == "AdvancedTargetCastBarParent" and Private.Enum.Unit.Target or nil
 
 	self.events = {
 		-- start or update events
@@ -140,7 +141,7 @@ function AdvancedFocusCastBarMixin:OnLoad()
 			point = defaults.Point,
 			x = defaults.OffsetX,
 			y = defaults.OffsetY,
-		}, Private.L.EditMode.AddonName)
+		}, self.overrideUnit == nil and Private.L.EditMode.AddonName or Private.L.EditMode.TargetAddonName)
 
 		---@param key Setting
 		---@return SliderSettings
@@ -245,10 +246,54 @@ function AdvancedFocusCastBarMixin:OnLoad()
 			)
 		end
 
+		---@param key string
+		local function GetSettingValue(key)
+			if self.overrideUnit == nil then
+				return AdvancedFocusCastBarSaved.Settings[key]
+			end
+
+			return AdvancedFocusCastBarSaved.Settings.TargetSettings[key]
+		end
+
+		---@param key string
+		local function SetSettingValue(key, value)
+			if self.overrideUnit == nil then
+				AdvancedFocusCastBarSaved.Settings[key] = value
+			else
+				AdvancedFocusCastBarSaved.Settings.TargetSettings[key] = value
+			end
+		end
+
 		---@param key Setting
 		---@return LibEditModeSetting
 		local function CreateSetting(key)
 			local L = Private.L.Settings
+
+			if key == Private.Enum.Setting.SeparateTarget then
+				---@param layoutName string
+				---@return boolean
+				local function Get(layoutName)
+					return GetSettingValue("SeparateTarget")
+				end
+
+				---@param layoutName string
+				---@param value boolean
+				local function Set(layoutName, value)
+					SetSettingValue("SeparateTarget", value)
+					Private.EventRegistry:TriggerEvent(Private.Enum.Events.SETTING_CHANGED, key, value)
+				end
+
+				---@type LibEditModeCheckbox
+				return {
+					default = defaults.SeparateTarget,
+					kind = Enum.EditModeSettingDisplayType.Checkbox,
+					name = L.SeparateTarget,
+					get = Get,
+					set = Set,
+					desc = L.SeparateTargetTooltip,
+					disabled = self.overrideUnit ~= nil,
+				}
+			end
 
 			if key == Private.Enum.Setting.SecondaryFontScale then
 				local sliderSettings = GetSliderSettingsForOption(key)
@@ -256,7 +301,7 @@ function AdvancedFocusCastBarMixin:OnLoad()
 				---@param layoutName string
 				---@return number
 				local function Get(layoutName)
-					return AdvancedFocusCastBarSaved.Settings.SecondaryFontScale
+					return GetSettingValue("SecondaryFontScale")
 				end
 
 				---@param layoutName string
@@ -264,7 +309,7 @@ function AdvancedFocusCastBarMixin:OnLoad()
 				local function Set(layoutName, value)
 					value = math.floor(value * 100) / 100
 					if value ~= AdvancedFocusCastBarSaved.Settings.SecondaryFontScale then
-						AdvancedFocusCastBarSaved.Settings.SecondaryFontScale = value
+						SetSettingValue("SecondaryFontScale", value)
 						Private.EventRegistry:TriggerEvent(Private.Enum.Events.SETTING_CHANGED, key, value)
 					end
 				end
@@ -322,7 +367,7 @@ function AdvancedFocusCastBarMixin:OnLoad()
 				---@param layoutName string
 				---@return number
 				local function Get(layoutName)
-					return AdvancedFocusCastBarSaved.Settings.Opacity
+					return GetSettingValue("Opacity")
 				end
 
 				---@param layoutName string
@@ -330,7 +375,7 @@ function AdvancedFocusCastBarMixin:OnLoad()
 				local function Set(layoutName, value)
 					value = math.floor(value * 100) / 100
 					if value ~= AdvancedFocusCastBarSaved.Settings.Opacity then
-						AdvancedFocusCastBarSaved.Settings.Opacity = value
+						SetSettingValue("Opacity", value)
 						Private.EventRegistry:TriggerEvent(Private.Enum.Events.SETTING_CHANGED, key, value)
 					end
 				end
@@ -356,7 +401,7 @@ function AdvancedFocusCastBarMixin:OnLoad()
 				---@param layoutName string
 				---@return number
 				local function Get(layoutName)
-					return AdvancedFocusCastBarSaved.Settings.OutOfRangeOpacity
+					return GetSettingValue("OutOfRangeOpacity")
 				end
 
 				---@param layoutName string
@@ -364,7 +409,7 @@ function AdvancedFocusCastBarMixin:OnLoad()
 				local function Set(layoutName, value)
 					value = math.floor(value * 100) / 100
 					if value ~= AdvancedFocusCastBarSaved.Settings.OutOfRangeOpacity then
-						AdvancedFocusCastBarSaved.Settings.OutOfRangeOpacity = value
+						SetSettingValue("OutOfRangeOpacity", value)
 						Private.EventRegistry:TriggerEvent(Private.Enum.Events.SETTING_CHANGED, key, value)
 					end
 				end
@@ -390,7 +435,7 @@ function AdvancedFocusCastBarMixin:OnLoad()
 				---@param layoutName string
 				---@return number
 				local function Get(layoutName)
-					return AdvancedFocusCastBarSaved.Settings.BackgroundOpacity
+					return GetSettingValue("BackgroundOpacity")
 				end
 
 				---@param layoutName string
@@ -398,7 +443,7 @@ function AdvancedFocusCastBarMixin:OnLoad()
 				local function Set(layoutName, value)
 					value = math.floor(value * 100) / 100
 					if value ~= AdvancedFocusCastBarSaved.Settings.BackgroundOpacity then
-						AdvancedFocusCastBarSaved.Settings.BackgroundOpacity = value
+						SetSettingValue("BackgroundOpacity", value)
 						Private.EventRegistry:TriggerEvent(Private.Enum.Events.SETTING_CHANGED, key, value)
 					end
 				end
@@ -424,14 +469,14 @@ function AdvancedFocusCastBarMixin:OnLoad()
 				---@param layoutName string
 				---@return number
 				local function Get(layoutName)
-					return AdvancedFocusCastBarSaved.Settings.TickWidth
+					return GetSettingValue("TickWidth")
 				end
 
 				---@param layoutName string
 				---@param value number
 				local function Set(layoutName, value)
 					if value ~= AdvancedFocusCastBarSaved.Settings.TickWidth then
-						AdvancedFocusCastBarSaved.Settings.TickWidth = value
+						SetSettingValue("TickWidth", value)
 						Private.EventRegistry:TriggerEvent(Private.Enum.Events.SETTING_CHANGED, key, value)
 					end
 				end
@@ -457,14 +502,14 @@ function AdvancedFocusCastBarMixin:OnLoad()
 				---@param layoutName string
 				---@return number
 				local function Get(layoutName)
-					return AdvancedFocusCastBarSaved.Settings.FontSize
+					return GetSettingValue("FontSize")
 				end
 
 				---@param layoutName string
 				---@param value number
 				local function Set(layoutName, value)
 					if value ~= AdvancedFocusCastBarSaved.Settings.FontSize then
-						AdvancedFocusCastBarSaved.Settings.FontSize = value
+						SetSettingValue("FontSize", value)
 						Private.EventRegistry:TriggerEvent(Private.Enum.Events.SETTING_CHANGED, key, value)
 					end
 				end
@@ -488,7 +533,7 @@ function AdvancedFocusCastBarMixin:OnLoad()
 				---@param value string
 				local function Set(layoutName, value)
 					if AdvancedFocusCastBarSaved.Settings.Font ~= value then
-						AdvancedFocusCastBarSaved.Settings.Font = value
+						SetSettingValue("Font", value)
 						Private.EventRegistry:TriggerEvent(Private.Enum.Events.SETTING_CHANGED, key, value)
 					end
 				end
@@ -554,7 +599,7 @@ function AdvancedFocusCastBarMixin:OnLoad()
 						local path = byLabel[label]
 
 						local function IsEnabled()
-							return AdvancedFocusCastBarSaved.Settings.Font == path
+							return GetSettingValue("Font") == path
 						end
 
 						local function SetProxy()
@@ -623,15 +668,14 @@ function AdvancedFocusCastBarMixin:OnLoad()
 				---@param layoutName string
 				---@param value string
 				local function Set(layoutName, value)
-					AdvancedFocusCastBarSaved.Settings.CustomTextsPosition = value
-
+					SetSettingValue("CustomTextsPosition", value)
 					Private.EventRegistry:TriggerEvent(Private.Enum.Events.SETTING_CHANGED, key, value)
 				end
 
 				local function Generator(owner, rootDescription, data)
 					for customTextsPositionKey, value in pairs(Private.Enum.CustomTextsPosition) do
 						local function IsEnabled()
-							return AdvancedFocusCastBarSaved.Settings.CustomTextsPosition == value
+							return GetSettingValue("CustomTextsPosition") == value
 						end
 
 						local function SetProxy()
@@ -662,15 +706,14 @@ function AdvancedFocusCastBarMixin:OnLoad()
 				---@param layoutName string
 				---@param value string
 				local function Set(layoutName, value)
-					AdvancedFocusCastBarSaved.Settings.Unit = value
-
+					SetSettingValue("Unit", value)
 					Private.EventRegistry:TriggerEvent(Private.Enum.Events.SETTING_CHANGED, key, value)
 				end
 
 				local function Generator(owner, rootDescription, data)
 					for unitKey, value in pairs(Private.Enum.Unit) do
 						local function IsEnabled()
-							return AdvancedFocusCastBarSaved.Settings.Unit == value
+							return GetSettingValue("Unit") == value
 						end
 
 						local function SetProxy()
@@ -690,6 +733,7 @@ function AdvancedFocusCastBarMixin:OnLoad()
 					multiple = false,
 					generator = Generator,
 					set = Set,
+					disabled = self.overrideUnit ~= nil or AdvancedFocusCastBarSaved.Settings.SeparateTarget,
 				}
 			end
 
@@ -698,7 +742,7 @@ function AdvancedFocusCastBarMixin:OnLoad()
 				---@param value string
 				local function Set(layoutName, value)
 					if AdvancedFocusCastBarSaved.Settings.Texture ~= value then
-						AdvancedFocusCastBarSaved.Settings.Texture = value
+						SetSettingValue("Texture", value)
 						Private.EventRegistry:TriggerEvent(Private.Enum.Events.SETTING_CHANGED, key, value)
 					end
 				end
@@ -712,7 +756,7 @@ function AdvancedFocusCastBarMixin:OnLoad()
 						local path = byLabel[label]
 
 						local function IsEnabled()
-							return AdvancedFocusCastBarSaved.Settings.Texture == path
+							return GetSettingValue("Texture") == path
 						end
 
 						local function SetProxy()
@@ -790,14 +834,14 @@ function AdvancedFocusCastBarMixin:OnLoad()
 					local color = value:GenerateHexColor()
 
 					if AdvancedFocusCastBarSaved.Settings.ColorUninterruptible ~= color then
-						AdvancedFocusCastBarSaved.Settings.ColorUninterruptible = color
+						SetSettingValue("ColorUninterruptible", color)
 						Private.EventRegistry:TriggerEvent(Private.Enum.Events.SETTING_CHANGED, key, color)
 					end
 				end
 
 				---@return colorRGBA
 				local function Get()
-					return CreateColorFromHexString(AdvancedFocusCastBarSaved.Settings.ColorUninterruptible)
+					return CreateColorFromHexString(GetSettingValue("ColorUninterruptible"))
 				end
 
 				---@type LibEditModeColorPicker
@@ -818,14 +862,14 @@ function AdvancedFocusCastBarMixin:OnLoad()
 					local color = value:GenerateHexColor()
 
 					if AdvancedFocusCastBarSaved.Settings.ColorInterruptibleCanInterrupt ~= color then
-						AdvancedFocusCastBarSaved.Settings.ColorInterruptibleCanInterrupt = color
+						SetSettingValue("ColorInterruptibleCanInterrupt", color)
 						Private.EventRegistry:TriggerEvent(Private.Enum.Events.SETTING_CHANGED, key, color)
 					end
 				end
 
 				---@return colorRGBA
 				local function Get()
-					return CreateColorFromHexString(AdvancedFocusCastBarSaved.Settings.ColorInterruptibleCanInterrupt)
+					return CreateColorFromHexString(GetSettingValue("ColorInterruptibleCanInterrupt"))
 				end
 
 				---@type LibEditModeColorPicker
@@ -846,16 +890,14 @@ function AdvancedFocusCastBarMixin:OnLoad()
 					local color = value:GenerateHexColor()
 
 					if AdvancedFocusCastBarSaved.Settings.ColorInterruptibleCannotInterrupt ~= color then
-						AdvancedFocusCastBarSaved.Settings.ColorInterruptibleCannotInterrupt = color
+						SetSettingValue("ColorInterruptibleCannotInterrupt", color)
 						Private.EventRegistry:TriggerEvent(Private.Enum.Events.SETTING_CHANGED, key, color)
 					end
 				end
 
 				---@return colorRGBA
 				local function Get()
-					return CreateColorFromHexString(
-						AdvancedFocusCastBarSaved.Settings.ColorInterruptibleCannotInterrupt
-					)
+					return CreateColorFromHexString(GetSettingValue("ColorInterruptibleCannotInterrupt"))
 				end
 
 				---@type LibEditModeColorPicker
@@ -876,14 +918,14 @@ function AdvancedFocusCastBarMixin:OnLoad()
 					local color = value:GenerateHexColor()
 
 					if AdvancedFocusCastBarSaved.Settings.ColorGlow ~= color then
-						AdvancedFocusCastBarSaved.Settings.ColorGlow = color
+						SetSettingValue("ColorGlow", color)
 						Private.EventRegistry:TriggerEvent(Private.Enum.Events.SETTING_CHANGED, key, color)
 					end
 				end
 
 				---@return colorRGBA
 				local function Get()
-					return CreateColorFromHexString(AdvancedFocusCastBarSaved.Settings.ColorGlow)
+					return CreateColorFromHexString(GetSettingValue("ColorGlow"))
 				end
 
 				---@type LibEditModeColorPicker
@@ -904,14 +946,14 @@ function AdvancedFocusCastBarMixin:OnLoad()
 					local color = value:GenerateHexColor()
 
 					if AdvancedFocusCastBarSaved.Settings.ColorInterruptTick ~= color then
-						AdvancedFocusCastBarSaved.Settings.ColorInterruptTick = color
+						SetSettingValue("ColorInterruptTick", color)
 						Private.EventRegistry:TriggerEvent(Private.Enum.Events.SETTING_CHANGED, key, color)
 					end
 				end
 
 				---@return colorRGBA
 				local function Get()
-					return CreateColorFromHexString(AdvancedFocusCastBarSaved.Settings.ColorInterruptTick)
+					return CreateColorFromHexString(GetSettingValue("ColorInterruptTick"))
 				end
 
 				---@type LibEditModeColorPicker
@@ -930,7 +972,7 @@ function AdvancedFocusCastBarMixin:OnLoad()
 				local function Generator(owner, rootDescription, data)
 					for label, id in pairs(Private.Enum.ContentType) do
 						local function IsEnabled()
-							return AdvancedFocusCastBarSaved.Settings.LoadConditionContentType[id]
+							return GetSettingValue("LoadConditionContentType")[id]
 						end
 
 						local function Toggle()
@@ -1004,6 +1046,23 @@ function AdvancedFocusCastBarMixin:OnLoad()
 						Private.Enum.FeatureFlag.HideWhenUninterruptible,
 					}
 
+					---@param feature number
+					---@return boolean
+					local function IsFeatureFlagAvailable(feature)
+						if self.overrideUnit == nil then
+							return true
+						end
+
+						if
+							feature == Private.Enum.FeatureFlag.PlayTTSOnCastStart
+							or feature == Private.Enum.FeatureFlag.PlayTargetingTTSReminder
+						then
+							return false
+						end
+
+						return true
+					end
+
 					for index, id in ipairs(order) do
 						local title = L.FeatureFlagSettingTitles[id]
 
@@ -1045,10 +1104,14 @@ function AdvancedFocusCastBarMixin:OnLoad()
 						end
 
 						local translated = L.FeatureFlagLabels[id]
-						rootDescription:CreateCheckbox(translated, IsEnabled, Toggle, {
+						local checkbox = rootDescription:CreateCheckbox(translated, IsEnabled, Toggle, {
 							value = id,
 							multiple = true,
 						})
+
+						if not IsFeatureFlagAvailable(id) then
+							checkbox:SetEnabled(false)
+						end
 					end
 				end
 
@@ -1211,14 +1274,14 @@ function AdvancedFocusCastBarMixin:OnLoad()
 				---@param layoutName string
 				---@return number
 				local function Get(layoutName)
-					return AdvancedFocusCastBarSaved.Settings.Width
+					return GetSettingValue("Width")
 				end
 
 				---@param layoutName string
 				---@param value number
 				local function Set(layoutName, value)
 					if value ~= AdvancedFocusCastBarSaved.Settings.Width then
-						AdvancedFocusCastBarSaved.Settings.Width = value
+						SetSettingValue("Width", value)
 						Private.EventRegistry:TriggerEvent(Private.Enum.Events.SETTING_CHANGED, key, value)
 					end
 				end
@@ -1243,14 +1306,14 @@ function AdvancedFocusCastBarMixin:OnLoad()
 				---@param layoutName string
 				---@return number
 				local function Get(layoutName)
-					return AdvancedFocusCastBarSaved.Settings.Height
+					return GetSettingValue("Height")
 				end
 
 				---@param layoutName string
 				---@param value number
 				local function Set(layoutName, value)
 					if value ~= AdvancedFocusCastBarSaved.Settings.Height then
-						AdvancedFocusCastBarSaved.Settings.Height = value
+						SetSettingValue("Height", value)
 						Private.EventRegistry:TriggerEvent(Private.Enum.Events.SETTING_CHANGED, key, value)
 					end
 				end
@@ -1275,15 +1338,14 @@ function AdvancedFocusCastBarMixin:OnLoad()
 				---@param layoutName string
 				---@return number
 				local function Get(layoutName)
-					return AdvancedFocusCastBarSaved.Settings.OffsetX
+					return GetSettingValue("OffsetX")
 				end
 
 				---@param layoutName string
 				---@param value number
 				local function Set(layoutName, value)
 					if value ~= AdvancedFocusCastBarSaved.Settings.OffsetX then
-						AdvancedFocusCastBarSaved.Settings.OffsetX = value
-
+						SetSettingValue("OffsetX", value)
 						Private.EventRegistry:TriggerEvent(Private.Enum.Events.EDIT_MODE_POSITION_CHANGED)
 					end
 				end
@@ -1308,15 +1370,14 @@ function AdvancedFocusCastBarMixin:OnLoad()
 				---@param layoutName string
 				---@return number
 				local function Get(layoutName)
-					return AdvancedFocusCastBarSaved.Settings.OffsetY
+					return GetSettingValue("OffsetY")
 				end
 
 				---@param layoutName string
 				---@param value number
 				local function Set(layoutName, value)
 					if value ~= AdvancedFocusCastBarSaved.Settings.OffsetY then
-						AdvancedFocusCastBarSaved.Settings.OffsetY = value
-
+						SetSettingValue("OffsetY", value)
 						Private.EventRegistry:TriggerEvent(Private.Enum.Events.EDIT_MODE_POSITION_CHANGED)
 					end
 				end
@@ -1343,34 +1404,42 @@ function AdvancedFocusCastBarMixin:OnLoad()
 			)
 		end
 
-		LibEditMode:AddFrameSettings(self, {
-			CreateSetting(Private.Enum.Setting.Width),
-			CreateSetting(Private.Enum.Setting.Height),
-			CreateSetting(Private.Enum.Setting.LoadConditionContentType),
-			CreateSetting(Private.Enum.Setting.LoadConditionRole),
-			CreateSetting(Private.Enum.Setting.Texture),
-			CreateSetting(Private.Enum.Setting.FeatureFlag),
-			CreateSetting(Private.Enum.Setting.Opacity),
-			CreateSetting(Private.Enum.Setting.OutOfRangeOpacity),
-			CreateSetting(Private.Enum.Setting.BackgroundOpacity),
-			CreateSetting(Private.Enum.Setting.Font),
-			CreateSetting(Private.Enum.Setting.FontSize),
-			CreateSetting(Private.Enum.Setting.FontFlags),
-			CreateSetting(Private.Enum.Setting.SecondaryFontScale),
-			CreateSetting(Private.Enum.Setting.TargetMarkerScale),
-			CreateSetting(Private.Enum.Setting.ColorUninterruptible),
-			CreateSetting(Private.Enum.Setting.ColorInterruptibleCanInterrupt),
-			CreateSetting(Private.Enum.Setting.ColorInterruptibleCannotInterrupt),
-			CreateSetting(Private.Enum.Setting.ColorInterruptTick),
-			CreateSetting(Private.Enum.Setting.ColorGlow),
-			CreateSetting(Private.Enum.Setting.TickWidth),
-			CreateSetting(Private.Enum.Setting.CustomTextsPosition),
-			CreateSetting(Private.Enum.Setting.Point),
-			CreateSetting(Private.Enum.Setting.OffsetX),
-			CreateSetting(Private.Enum.Setting.OffsetY),
-			CreateSetting(Private.Enum.Setting.Unit),
-			CreateSetting(Private.Enum.Setting.CustomSound),
-		})
+		do
+			local settings = {
+				CreateSetting(Private.Enum.Setting.Width),
+				CreateSetting(Private.Enum.Setting.Height),
+				CreateSetting(Private.Enum.Setting.LoadConditionContentType),
+				CreateSetting(Private.Enum.Setting.LoadConditionRole),
+				CreateSetting(Private.Enum.Setting.Texture),
+				CreateSetting(Private.Enum.Setting.FeatureFlag),
+				CreateSetting(Private.Enum.Setting.Opacity),
+				CreateSetting(Private.Enum.Setting.OutOfRangeOpacity),
+				CreateSetting(Private.Enum.Setting.BackgroundOpacity),
+				CreateSetting(Private.Enum.Setting.Font),
+				CreateSetting(Private.Enum.Setting.FontSize),
+				CreateSetting(Private.Enum.Setting.FontFlags),
+				CreateSetting(Private.Enum.Setting.SecondaryFontScale),
+				CreateSetting(Private.Enum.Setting.TargetMarkerScale),
+				CreateSetting(Private.Enum.Setting.ColorUninterruptible),
+				CreateSetting(Private.Enum.Setting.ColorInterruptibleCanInterrupt),
+				CreateSetting(Private.Enum.Setting.ColorInterruptibleCannotInterrupt),
+				CreateSetting(Private.Enum.Setting.ColorInterruptTick),
+				CreateSetting(Private.Enum.Setting.ColorGlow),
+				CreateSetting(Private.Enum.Setting.TickWidth),
+				CreateSetting(Private.Enum.Setting.CustomTextsPosition),
+				CreateSetting(Private.Enum.Setting.Point),
+				CreateSetting(Private.Enum.Setting.OffsetX),
+				CreateSetting(Private.Enum.Setting.OffsetY),
+			}
+
+			if self.overrideUnit == nil then
+				table.insert(settings, CreateSetting(Private.Enum.Setting.SeparateTarget))
+				table.insert(settings, CreateSetting(Private.Enum.Setting.Unit))
+				table.insert(settings, CreateSetting(Private.Enum.Setting.CustomSound))
+			end
+
+			LibEditMode:AddFrameSettings(self, settings)
+		end
 
 		---@param title string
 		---@param text string
@@ -1561,11 +1630,17 @@ function AdvancedFocusCastBarMixin:OnLoad()
 	self:SetFrameStrata("HIGH")
 end
 
-function AdvancedFocusCastBarMixin:ToggleUnitIntegration()
-	FrameUtil.UnregisterFrameForEvents(self, self.events)
-	FrameUtil.RegisterFrameForUnitEvents(self, self.events, AdvancedFocusCastBarSaved.Settings.Unit)
+function AdvancedFocusCastBarMixin:GetAssignedUnit()
+	return self.overrideUnit or AdvancedFocusCastBarSaved.Settings.Unit
+end
 
-	if AdvancedFocusCastBarSaved.Settings.Unit == Private.Enum.Unit.Focus then
+function AdvancedFocusCastBarMixin:ToggleUnitIntegration()
+	local unit = self:GetAssignedUnit()
+
+	FrameUtil.UnregisterFrameForEvents(self, self.events)
+	FrameUtil.RegisterFrameForUnitEvents(self, self.events, unit)
+
+	if unit == Private.Enum.Unit.Focus then
 		self:UnregisterEvent("PLAYER_TARGET_CHANGED")
 		self:RegisterEvent("PLAYER_FOCUS_CHANGED")
 	else
@@ -1633,7 +1708,7 @@ function AdvancedFocusCastBarMixin:UpdateTargetMarker()
 	-- RAID_TARGET_UPDATE only fires when a marker is (un)assigned, not when the
 	-- watched unit itself changes. Re-query the live marker so a focus/target
 	-- swap between casts can't leave a stale icon from the previous unit.
-	local index = GetRaidTargetIndex(AdvancedFocusCastBarSaved.Settings.Unit)
+	local index = GetRaidTargetIndex(self:GetAssignedUnit())
 
 	if index == nil then
 		self.CustomElementsFrame.TargetMarker:Hide()
@@ -1830,6 +1905,21 @@ function AdvancedFocusCastBarMixin:OnSettingsChange(key, value)
 				end
 			end
 		end
+	elseif key == Private.Enum.Setting.SeparateTarget then
+		if value and AdvancedFocusCastBarSaved.Settings.TargetSettings == nil then
+			local copiedSettings = {}
+
+			for settingKey, settingValue in pairs(AdvancedFocusCastBarSaved.Settings) do
+				if type(settingValue) == "table" then
+				else
+					copiedSettings[settingKey] = settingValue
+				end
+			end
+
+			AdvancedFocusCastBarSaved.Settings.TargetSettings = copiedSettings
+
+			print("prompt for reload here")
+		end
 	end
 end
 
@@ -1907,11 +1997,24 @@ end
 
 function AdvancedFocusCastBarMixin:RestoreEditModePosition()
 	self:ClearAllPoints()
+
+	local point, offsetX, offsetY
+
+	if self.overrideUnit == nil then
+		point = AdvancedFocusCastBarSaved.Settings.Point
+		offsetX = AdvancedFocusCastBarSaved.Settings.OffsetX
+		offsetY = AdvancedFocusCastBarSaved.Settings.OffsetY
+	else
+		point = AdvancedFocusCastBarSaved.Settings.TargetSettings.Point
+		offsetX = AdvancedFocusCastBarSaved.Settings.TargetSettings.OffsetX
+		offsetY = AdvancedFocusCastBarSaved.Settings.TargetSettings.OffsetY
+	end
+
 	self:SetPoint(
-	---@diagnostic disable-next-line: param-type-mismatch
-		AdvancedFocusCastBarSaved.Settings.Point,
-		AdvancedFocusCastBarSaved.Settings.OffsetX,
-		AdvancedFocusCastBarSaved.Settings.OffsetY
+		---@diagnostic disable-next-line: param-type-mismatch
+		point,
+		offsetX,
+		offsetY
 	)
 end
 
@@ -1919,9 +2022,15 @@ function AdvancedFocusCastBarMixin:OnEditModePositionChange(frame, layoutName, p
 	x = math.floor(x)
 	y = math.floor(y)
 
-	AdvancedFocusCastBarSaved.Settings.Point = point
-	AdvancedFocusCastBarSaved.Settings.OffsetX = x
-	AdvancedFocusCastBarSaved.Settings.OffsetY = y
+	if self.overrideUnit == nil then
+		AdvancedFocusCastBarSaved.Settings.Point = point
+		AdvancedFocusCastBarSaved.Settings.OffsetX = x
+		AdvancedFocusCastBarSaved.Settings.OffsetY = y
+	else
+		AdvancedFocusCastBarSaved.Settings.TargetSettings.Point = point
+		AdvancedFocusCastBarSaved.Settings.TargetSettings.OffsetX = x
+		AdvancedFocusCastBarSaved.Settings.TargetSettings.OffsetY = y
+	end
 
 	Private.EventRegistry:TriggerEvent(Private.Enum.Events.EDIT_MODE_POSITION_CHANGED)
 end
@@ -1950,7 +2059,7 @@ function AdvancedFocusCastBarMixin:LoopPreview()
 	self.castInformation = {
 		duration = dummyDuration,
 		isChannel = math.random(0, 1) == 1,
-		name = addonName,
+		name = self.overrideUnit == nil and addonName or "AdvancedTargetCastBar",
 		notInterruptible = math.random(0, 1) == 1,
 		texture = self:GetRandomIcon(),
 		isImportant = math.random(0, 1) == 1,
@@ -1996,7 +2105,7 @@ end
 
 function AdvancedFocusCastBarMixin:GetOpacityWithRangeCheck(theOpacity)
 	if AdvancedFocusCastBarSaved.Settings.OutOfRangeOpacity < 1 then
-		local inRange = C_Spell.IsSpellInRange(self.interruptId, AdvancedFocusCastBarSaved.Settings.Unit)
+		local inRange = C_Spell.IsSpellInRange(self.interruptId, self:GetAssignedUnit())
 
 		if inRange ~= nil then
 			theOpacity = inRange == true and theOpacity or AdvancedFocusCastBarSaved.Settings.OutOfRangeOpacity
@@ -2142,13 +2251,15 @@ function AdvancedFocusCastBarMixin:LoadConditionsProhibitExecution()
 end
 
 function AdvancedFocusCastBarMixin:UnitIsIrrelevant()
-	if not UnitExists(AdvancedFocusCastBarSaved.Settings.Unit) then
+	local unit = self:GetAssignedUnit()
+
+	if not UnitExists(unit) then
 		return true
 	end
 
 	if
 		AdvancedFocusCastBarSaved.Settings.FeatureFlags[Private.Enum.FeatureFlag.IgnoreFriendlies]
-		and not UnitCanAttack("player", AdvancedFocusCastBarSaved.Settings.Unit)
+		and not UnitCanAttack("player", unit)
 	then
 		return true
 	end
@@ -2216,11 +2327,12 @@ function AdvancedFocusCastBarMixin:DeriveAndSetNextColor(interruptDuration)
 end
 
 function AdvancedFocusCastBarMixin:QueryCastInformation()
-	local duration = UnitCastingDuration(AdvancedFocusCastBarSaved.Settings.Unit)
+	local unit = self:GetAssignedUnit()
+	local duration = UnitCastingDuration(unit)
 	local isChannel = false
 
 	if duration == nil then
-		duration = UnitChannelDuration(AdvancedFocusCastBarSaved.Settings.Unit)
+		duration = UnitChannelDuration(unit)
 		isChannel = true
 	end
 
@@ -2228,13 +2340,12 @@ function AdvancedFocusCastBarMixin:QueryCastInformation()
 		return
 	end
 
-	local name, texture, notInterruptible, spellId
+	local name, texture, notInterruptible, spellId, _
 
 	if isChannel then
-		_, name, texture, _, _, _, notInterruptible, spellId = UnitChannelInfo(AdvancedFocusCastBarSaved.Settings.Unit)
+		_, name, texture, _, _, _, notInterruptible, spellId = UnitChannelInfo(unit)
 	else
-		_, name, texture, _, _, _, _, notInterruptible, spellId =
-			UnitCastingInfo(AdvancedFocusCastBarSaved.Settings.Unit)
+		_, name, texture, _, _, _, _, notInterruptible, spellId = UnitCastingInfo(unit)
 	end
 
 	return {
@@ -2273,7 +2384,6 @@ function AdvancedFocusCastBarMixin:ProcessCastInformation()
 	end
 
 	self:AdjustDirection(self.castInformation.isChannel)
-
 	self.Icon:SetTexture(self.castInformation.texture)
 	self.CastBar.SpellNameText:SetText(self.castInformation.name)
 	self:DeriveAndSetNextColor()
@@ -2318,12 +2428,13 @@ function AdvancedFocusCastBarMixin:ProcessCastInformation()
 			and AdvancedFocusCastBarSaved.Settings.FeatureFlags[Private.Enum.FeatureFlag.ShowTargetName]
 		then
 			self:SetTargetNameVisibility(true)
+			local castingUnit = self:GetAssignedUnit()
 
-			local spellTargetName = UnitSpellTargetName(AdvancedFocusCastBarSaved.Settings.Unit)
+			local spellTargetName = UnitSpellTargetName(castingUnit)
 
 			if spellTargetName ~= nil then
 				if AdvancedFocusCastBarSaved.Settings.FeatureFlags[Private.Enum.FeatureFlag.UseTargetClassColor] then
-					local class = UnitSpellTargetClass(AdvancedFocusCastBarSaved.Settings.Unit)
+					local class = UnitSpellTargetClass(castingUnit)
 
 					if class then
 						local color = C_ClassColor.GetClassColor(class)
@@ -2542,7 +2653,7 @@ function AdvancedFocusCastBarMixin:OnCastStopOrFail(event, ...)
 		self:QueueDelayedHide()
 	else
 		-- when testing against yourself, this avoids breakage when the testing spell is in a macro trying to cast other stuff
-		if event == "UNIT_SPELLCAST_FAILED" and UnitIsUnit(AdvancedFocusCastBarSaved.Settings.Unit, "player") then
+		if event == "UNIT_SPELLCAST_FAILED" and UnitIsUnit(self:GetAssignedUnit(), "player") then
 			return
 		end
 
@@ -2555,7 +2666,7 @@ function AdvancedFocusCastBarMixin:OnWatchedUnitChanged()
 		return
 	end
 
-	if not UnitExists(AdvancedFocusCastBarSaved.Settings.Unit) then
+	if not UnitExists(self:GetAssignedUnit()) then
 		if self:IsShown() then
 			self:Hide()
 		end
@@ -2567,7 +2678,7 @@ function AdvancedFocusCastBarMixin:OnWatchedUnitChanged()
 			-- delay this as focus target dying may imply leaving combat
 			C_Timer.After(1, function()
 				if InCombatLockdown() then
-					self:PlayTTS(AdvancedFocusCastBarSaved.Settings.Unit)
+					self:PlayTTS(self:GetAssignedUnit())
 				end
 			end)
 		end
@@ -2621,7 +2732,7 @@ end
 function AdvancedFocusCastBarMixin:OnZoneOrSpecChanged(event)
 	if
 		event == "LOADING_SCREEN_DISABLED"
-		and not UnitExists(AdvancedFocusCastBarSaved.Settings.Unit)
+		and not UnitExists(self:GetAssignedUnit())
 		and self:IsShown()
 	then
 		self:Hide()
@@ -2729,4 +2840,8 @@ end
 
 table.insert(Private.LoginFnQueue, function()
 	CreateFrame("Frame", "AdvancedFocusCastBarParent", UIParent, "AdvancedFocusCastBarFrameTemplate")
+
+	if AdvancedFocusCastBarSaved.Settings.SeparateTarget then
+		CreateFrame("Frame", "AdvancedTargetCastBarParent", UIParent, "AdvancedFocusCastBarFrameTemplate")
+	end
 end)

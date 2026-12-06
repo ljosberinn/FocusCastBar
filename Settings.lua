@@ -63,6 +63,8 @@ function Private.Settings.GetDefaultSettings()
 		},
 		CustomTTSOnCastStartText = "",
 		CustomSound = -1,
+		SeparateTarget = false,
+		TargetSettings = nil,
 	}
 end
 

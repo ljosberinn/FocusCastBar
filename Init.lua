@@ -25,7 +25,8 @@ EventUtil.ContinueOnAddOnLoaded(addonName, function()
 	---@type AdvancedFocusCastBarSettings
 	AdvancedFocusCastBarSaved.Settings = AdvancedFocusCastBarSaved.Settings or {}
 
-	for key, value in pairs(Private.Settings.GetDefaultSettings()) do
+	local defaultSettings = Private.Settings.GetDefaultSettings()
+	for key, value in pairs(defaultSettings) do
 		if
 			AdvancedFocusCastBarSaved.Settings[key] == nil
 			or (key ~= "CustomSound" and type(value) ~= type(AdvancedFocusCastBarSaved.Settings[key]))
@@ -34,6 +35,18 @@ EventUtil.ContinueOnAddOnLoaded(addonName, function()
 		end
 	end
 
+	-- ignore whether it's currently enabled. migrate settings anyway so there's no odd state when next time
+	-- the target cast bar gets enabled
+	if AdvancedFocusCastBarSaved.Settings.TargetSettings ~= nil then
+		for key, value in pairs(defaultSettings) do
+			if
+				AdvancedFocusCastBarSaved.Settings.TargetSettings[key] == nil
+				or (key ~= "CustomSound" and type(value) ~= type(AdvancedFocusCastBarSaved.Settings.TargetSettings[key]))
+			then
+				AdvancedFocusCastBarSaved.Settings.TargetSettings[key] = value
+			end
+		end
+	end
 
 	-- migration after 1.0.17 to fix incorrect point
 	if AdvancedFocusCastBarSaved.Settings.CustomTextsPosition == "BOTTOMCENTER" then
