@@ -4,6 +4,8 @@ local LibCustomGlow = LibStub("LibCustomGlow-1.0")
 local LibEditMode = LibStub("LibEditMode")
 local LibSharedMedia = LibStub("LibSharedMedia-3.0")
 
+local RejectsUntaggedSecrets = select(4, GetBuildInfo()) >= 120200
+
 local castTimeFormatter = C_StringUtil.CreateNumericRuleFormatter()
 castTimeFormatter:SetBreakpoints({
 	{
@@ -74,6 +76,12 @@ function AdvancedFocusCastBarMixin:OnLoad()
 		self.CastBar.InterruptBar.Tick:SetSize(2, AdvancedFocusCastBarSaved.Settings.Height)
 		self:AdjustDirection(false)
 		self.CastBar.InterruptBar.Tick:AddMaskTexture(self.CastBar.Mask)
+
+		if RejectsUntaggedSecrets then
+			-- todo: remove this fully after 12.2
+			self.CastBar.InterruptBar:Hide()
+		end
+
 		self.CastBar:SetStatusBarTexture(AdvancedFocusCastBarSaved.Settings.Texture)
 
 		PixelUtil.SetSize(self, AdvancedFocusCastBarSaved.Settings.Width, AdvancedFocusCastBarSaved.Settings.Height)
@@ -102,6 +110,12 @@ function AdvancedFocusCastBarMixin:OnLoad()
 		self:ToggleTargetNameVisibility()
 		self:AdjustCustomTextsPosition()
 		self:AdjustBackgroundOpacity()
+
+		if RejectsUntaggedSecrets then
+			-- todo: also revisit this
+			self.CustomElementsFrame.TargetMarker = self.CustomElementsFrame.TargetMarkerText
+		end
+
 		self:AdjustTargetMarkerScale()
 	end
 
@@ -428,6 +442,7 @@ function AdvancedFocusCastBarMixin:OnLoad()
 					kind = Enum.EditModeSettingDisplayType.Slider,
 					default = defaults.TickWidth,
 					desc = L.TickWidthTooltip,
+					hidden = RejectsUntaggedSecrets,
 					get = Get,
 					set = Set,
 					minValue = sliderSettings.min,
@@ -904,6 +919,7 @@ function AdvancedFocusCastBarMixin:OnLoad()
 					name = L.ColorInterruptTickLabel,
 					desc = L.ColorInterruptTickTooltip,
 					default = CreateColorFromHexString(defaults.ColorInterruptTick),
+					hidden = RejectsUntaggedSecrets,
 					set = Set,
 					get = Get,
 					kind = LibEditMode.SettingType.ColorPicker,
@@ -1622,8 +1638,19 @@ function AdvancedFocusCastBarMixin:UpdateTargetMarker()
 	if index == nil then
 		self.CustomElementsFrame.TargetMarker:Hide()
 	else
-		SetRaidTargetIconTexture(self.CustomElementsFrame.TargetMarker, index)
+		self:SetTargetMarkerIcon(index)
 		self.CustomElementsFrame.TargetMarker:Show()
+	end
+end
+
+function AdvancedFocusCastBarMixin:SetTargetMarkerIcon(index)
+	if RejectsUntaggedSecrets then
+		-- revisit this once SetRaidTargetIconTexture doesn't throw anymore
+		self.CustomElementsFrame.TargetMarker:SetText(
+			C_ChatInfo.ReplaceIconAndGroupExpressions(string.format("{rt%d}", index), false, true)
+		)
+	else
+		SetRaidTargetIconTexture(self.CustomElementsFrame.TargetMarker, index)
 	end
 end
 
@@ -1631,7 +1658,13 @@ function AdvancedFocusCastBarMixin:AdjustTargetMarkerScale()
 	-- 16 is the base size the TargetMarker texture is defined at in the XML
 	-- template, so a scale of 1 renders it at its default dimensions
 	local size = 16 * AdvancedFocusCastBarSaved.Settings.TargetMarkerScale
-	self.CustomElementsFrame.TargetMarker:SetSize(size, size)
+
+	if RejectsUntaggedSecrets then
+		local font, _, flags = self.CustomElementsFrame.TargetMarker:GetFont()
+		self.CustomElementsFrame.TargetMarker:SetFont(font, size, flags)
+	else
+		self.CustomElementsFrame.TargetMarker:SetSize(size, size)
+	end
 end
 
 function AdvancedFocusCastBarMixin:PlayCustomSound()
@@ -1988,13 +2021,15 @@ function AdvancedFocusCastBarMixin:OnUpdate(elapsed)
 		return
 	end
 
-	if
-		self.castInformation.isChannel
-		and AdvancedFocusCastBarSaved.Settings.FeatureFlags[Private.Enum.FeatureFlag.UnfillChannels]
-	then
-		self.CastBar:SetValue(self.castInformation.duration:GetRemainingDuration())
-	else
-		self.CastBar:SetValue(self.castInformation.duration:GetElapsedDuration())
+	if not RejectsUntaggedSecrets then
+		if
+			self.castInformation.isChannel
+			and AdvancedFocusCastBarSaved.Settings.FeatureFlags[Private.Enum.FeatureFlag.UnfillChannels]
+		then
+			self.CastBar:SetValue(self.castInformation.duration:GetRemainingDuration())
+		else
+			self.CastBar:SetValue(self.castInformation.duration:GetElapsedDuration())
+		end
 	end
 
 	self.elapsed = self.elapsed + elapsed
@@ -2023,6 +2058,10 @@ function AdvancedFocusCastBarMixin:OnUpdate(elapsed)
 
 		self:SetAlphaFromFeatureFlag(interruptDuration, theOpacity)
 		self:DeriveAndSetNextColor(interruptDuration)
+
+		if RejectsUntaggedSecrets then
+			return
+		end
 
 		if
 			self.castInformation.isChannel
@@ -2209,19 +2248,28 @@ function AdvancedFocusCastBarMixin:QueryCastInformation()
 end
 
 function AdvancedFocusCastBarMixin:ProcessCastInformation()
-	local totalDuration = self.castInformation.duration:GetTotalDuration()
-	self.CastBar:SetMinMaxValues(0, totalDuration)
-	self.CastBar.Positioner:SetMinMaxValues(0, totalDuration)
-	self.CastBar.InterruptBar:SetMinMaxValues(0, totalDuration)
-
-	if
-		self.castInformation.isChannel
+	local duration = self.castInformation.duration
+	local unfill = self.castInformation.isChannel
 		and AdvancedFocusCastBarSaved.Settings.FeatureFlags[Private.Enum.FeatureFlag.UnfillChannels]
-	then
-		self.CastBar:SetValue(totalDuration)
-		self.CastBar.Positioner:SetValue(totalDuration)
+
+	if RejectsUntaggedSecrets then
+		self.CastBar:SetTimerDuration(
+			duration,
+			Enum.StatusBarInterpolation.Immediate,
+			unfill and Enum.StatusBarTimerDirection.RemainingTime or Enum.StatusBarTimerDirection.ElapsedTime
+		)
 	else
-		self.CastBar:SetValue(self.castInformation.duration:GetElapsedDuration())
+		local totalDuration = duration:GetTotalDuration()
+		self.CastBar:SetMinMaxValues(0, totalDuration)
+		self.CastBar.Positioner:SetMinMaxValues(0, totalDuration)
+		self.CastBar.InterruptBar:SetMinMaxValues(0, totalDuration)
+
+		if unfill then
+			self.CastBar:SetValue(totalDuration)
+			self.CastBar.Positioner:SetValue(totalDuration)
+		else
+			self.CastBar:SetValue(duration:GetElapsedDuration())
+		end
 	end
 
 	self:AdjustDirection(self.castInformation.isChannel)
@@ -2298,7 +2346,7 @@ function AdvancedFocusCastBarMixin:ProcessCastInformation()
 			self.CustomElementsFrame.TargetMarker:SetShown(index > 0)
 
 			if index > 0 then
-				SetRaidTargetIconTexture(self.CustomElementsFrame.TargetMarker, index)
+				self:SetTargetMarkerIcon(index)
 			end
 		else
 			self.CustomElementsFrame.TargetMarker:Hide()
@@ -2341,50 +2389,65 @@ function AdvancedFocusCastBarMixin:FindAppropriateTTSVoiceID()
 	return voice.voiceID
 end
 
-function AdvancedFocusCastBarMixin:QueueDelayedHide()
-	-- for channel interrupts, the state has been cleared so we just use dummy values instead
-	self.CastBar:SetMinMaxValues(0, 1)
-	self.CastBar:SetValue(1)
-	self.CastBar:SetStatusBarColor(
-		self.colors.InterruptibleCannotInterrupt.r,
-		self.colors.InterruptibleCannotInterrupt.g,
-		self.colors.InterruptibleCannotInterrupt.b
-	)
+do
+	local elapsedDuration = C_DurationUtil.CreateDuration()
 
-	if AdvancedFocusCastBarSaved.Settings.FeatureFlags[Private.Enum.FeatureFlag.ShowImportantSpellsGlow] then
-		self:ShowGlow(false)
-	end
-
-	local showCastTime = AdvancedFocusCastBarSaved.Settings.FeatureFlags[Private.Enum.FeatureFlag.ShowCastTime]
-
-	if showCastTime then
-		self.CastBar.CastTimeText:Hide()
-	end
-
-	local showTargetName = AdvancedFocusCastBarSaved.Settings.FeatureFlags[Private.Enum.FeatureFlag.ShowTargetName]
-
-	if showTargetName then
-		self:SetTargetNameVisibility(false)
-	end
-
-	self.interruptHidingDelayTimer = C_Timer.NewTimer(1, function()
-		if showCastTime then
-			self.CastBar.CastTimeText:Show()
+	function AdvancedFocusCastBarMixin:QueueDelayedHide()
+		-- for channel interrupts, the state has been cleared so we just use dummy values instead
+		if RejectsUntaggedSecrets then
+			local now = GetTime()
+			elapsedDuration:SetTimeSpan(now - 1, now)
+			self.CastBar:SetTimerDuration(
+				elapsedDuration,
+				Enum.StatusBarInterpolation.Immediate,
+				Enum.StatusBarTimerDirection.ElapsedTime
+			)
+		else
+			self.CastBar:SetMinMaxValues(0, 1)
+			self.CastBar:SetValue(1)
 		end
+
+		self.CastBar:SetStatusBarColor(
+			self.colors.InterruptibleCannotInterrupt.r,
+			self.colors.InterruptibleCannotInterrupt.g,
+			self.colors.InterruptibleCannotInterrupt.b
+		)
+
+		if AdvancedFocusCastBarSaved.Settings.FeatureFlags[Private.Enum.FeatureFlag.ShowImportantSpellsGlow] then
+			self:ShowGlow(false)
+		end
+
+		local showCastTime = AdvancedFocusCastBarSaved.Settings.FeatureFlags[Private.Enum.FeatureFlag.ShowCastTime]
+
+		if showCastTime then
+			self.CastBar.CastTimeText:Hide()
+		end
+
+		local showTargetName = AdvancedFocusCastBarSaved.Settings.FeatureFlags[Private.Enum.FeatureFlag.ShowTargetName]
 
 		if showTargetName then
-			self:SetTargetNameVisibility(true)
+			self:SetTargetNameVisibility(false)
 		end
 
-		self.CustomElementsFrame.InterruptSourceText:Hide()
+		self.interruptHidingDelayTimer = C_Timer.NewTimer(1, function()
+			if showCastTime then
+				self.CastBar.CastTimeText:Show()
+			end
 
-		if not self.interruptHidingDelayTimer:IsCancelled() then
-			self.interruptHidingDelayTimer:Cancel()
-		end
+			if showTargetName then
+				self:SetTargetNameVisibility(true)
+			end
 
-		self.interruptHidingDelayTimer = nil
-		self:Hide()
-	end)
+			self.CustomElementsFrame.InterruptSourceText:Hide()
+
+			if not self.interruptHidingDelayTimer:IsCancelled() then
+				self.interruptHidingDelayTimer:Cancel()
+			end
+
+			self.interruptHidingDelayTimer = nil
+			self:Hide()
+		end)
+	end
 end
 
 function AdvancedFocusCastBarMixin:OnCastStartOrUpdate(event)

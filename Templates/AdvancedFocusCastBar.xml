@@ -65,6 +65,11 @@
                                 <Anchor point="CENTER" relativePoint="TOP" x="0" y="0" />
                             </Anchors>
                         </Texture>
+                        <FontString parentKey="TargetMarkerText" inherits="GameFontHighlightSmall" hidden="true">
+                            <Anchors>
+                                <Anchor point="CENTER" relativePoint="TOP" x="0" y="0" />
+                            </Anchors>
+                        </FontString>
                         <FontString parentKey="InterruptSourceText" inherits="GameFontHighlightSmall" justifyH="CENTER" text="" hidden="true">
                             <Anchors>
                                 <Anchor point="BOTTOMRIGHT" x="0" y="-8" />

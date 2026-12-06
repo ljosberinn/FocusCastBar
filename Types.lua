@@ -75,7 +75,8 @@
 ---@field isImportant boolean -- secret
 
 ---@class AdvancedFocusCastBarCustomElementsFrame : Frame
----@field TargetMarker Texture
+---@field TargetMarker Texture|FontString -- TargetMarkerText from 12.2
+---@field TargetMarkerText FontString
 ---@field TargetNameText FontString
 ---@field InterruptSourceText FontString
 
@@ -111,6 +112,7 @@
 ---@field IsPastLoadingScreen fun(self: AdvancedFocusCastBarMixin): boolean
 ---@field ToggleTargetMarkerIntegration fun(self: AdvancedFocusCastBarMixin)
 ---@field UpdateTargetMarker fun(self: AdvancedFocusCastBarMixin)
+---@field SetTargetMarkerIcon fun(self: AdvancedFocusCastBarMixin, index: number)
 ---@field AdjustIconLayout fun(self: AdvancedFocusCastBarMixin, shown: boolean)
 ---@field OnSettingsChange fun(self: AdvancedFocusCastBarMixin, key: Setting, value: any)
 ---@field ToggleTargetNameVisibility fun(self: AdvancedFocusCastBarMixin)
