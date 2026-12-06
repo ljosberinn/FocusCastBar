@@ -38,7 +38,7 @@ Private.Enum.Point = {
 
 ---@enum CustomTextsPosition
 Private.Enum.CustomTextsPosition = {
-	BOTTOMCENTER = "BOTTOMCENTER",
+	BOTTOM = "BOTTOM",
 	BOTTOMLEFT = "BOTTOMLEFT",
 	BOTTOMRIGHT = "BOTTOMRIGHT",
 	TOPLEFT = "TOPLEFT",
@@ -71,7 +71,9 @@ Private.Enum.Setting = {
 	FeatureFlag = 22,
 	ColorGlow = 23,
 	SecondaryFontScale = 24,
-	SeparateTarget = 25,
+	TargetMarkerScale = 25,
+	CustomSound = 26,
+	SeparateTarget = 27,
 }
 
 ---@enum FontFlags
@@ -101,5 +103,5 @@ Private.Enum.FeatureFlag = {
 	IgnoreFriendlies = 11,
 	UnfillChannels = 12,
 	HideWhenUninterruptible = 13,
-	PlaySoundOnCastStart = 14,
+	PlayTTSOnCastStart = 14,
 }

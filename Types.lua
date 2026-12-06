@@ -48,6 +48,9 @@
 ---@field Unit Unit
 ---@field FeatureFlags table<FeatureFlag, boolean>
 ---@field SecondaryFontScale number
+---@field TargetMarkerScale number
+---@field CustomTTSOnCastStartText string
+---@field CustomSound number|string
 ---@field SeparateTarget boolean
 ---@field TargetSettings AdvancedFocusCastBarSettings?
 
@@ -74,12 +77,9 @@
 ---@field isImportant boolean -- secret
 
 ---@class AdvancedFocusCastBarCustomElementsFrame : Frame
----@field TargetMarker Texture
----@field TargetNameText1 FontString
----@field TargetNameText2 FontString
----@field TargetNameText3 FontString
----@field TargetNameText4 FontString
----@field TargetNameText5 FontString
+---@field TargetMarker Texture|FontString -- TargetMarkerText from 12.2
+---@field TargetMarkerText FontString
+---@field TargetNameText FontString
 ---@field InterruptSourceText FontString
 
 ---@class AdvancedFocusCastBarBorder : BackdropTemplate
@@ -106,7 +106,6 @@
 ---@field private castInformation CastInformation?
 ---@field private colors AdvancedFocusCastBarColors
 ---@field private demoInterval table?
----@field private ttsVoiceId number?
 ---@field private firstFrameTimestamp number
 ---@field private interruptHidingDelayTimer FunctionContainer?
 ---@field private elapsed number
@@ -114,6 +113,8 @@
 ---@field OnLoad fun(self: AdvancedFocusCastBarMixin)
 ---@field IsPastLoadingScreen fun(self: AdvancedFocusCastBarMixin): boolean
 ---@field ToggleTargetMarkerIntegration fun(self: AdvancedFocusCastBarMixin)
+---@field UpdateTargetMarker fun(self: AdvancedFocusCastBarMixin)
+---@field SetTargetMarkerIcon fun(self: AdvancedFocusCastBarMixin, index: number)
 ---@field AdjustIconLayout fun(self: AdvancedFocusCastBarMixin, shown: boolean)
 ---@field OnSettingsChange fun(self: AdvancedFocusCastBarMixin, key: Setting, value: any)
 ---@field ToggleTargetNameVisibility fun(self: AdvancedFocusCastBarMixin)
@@ -135,6 +136,14 @@
 ---@field ProcessCastInformation fun(self: AdvancedFocusCastBarMixin)
 ---@field FindAppropriateTTSVoiceID fun(self: AdvancedFocusCastBarMixin): number
 ---@field OnEvent fun(self: AdvancedFocusCastBarMixin, event: string, ...)
+---@field OnCastStartOrUpdate fun(self: AdvancedFocusCastBarMixin, event: string)
+---@field OnCastStopOrFail fun(self: AdvancedFocusCastBarMixin, event: string, ...)
+---@field OnWatchedUnitChanged fun(self: AdvancedFocusCastBarMixin)
+---@field OnInterruptibleChanged fun(self: AdvancedFocusCastBarMixin)
+---@field OnRaidTargetUpdate fun(self: AdvancedFocusCastBarMixin)
+---@field OnZoneOrSpecChanged fun(self: AdvancedFocusCastBarMixin, event: string)
+---@field OnFirstFrameRendered fun(self: AdvancedFocusCastBarMixin)
+---@field RefreshGlow fun(self: AdvancedFocusCastBarMixin)
 ---@field GetRandomIcon fun(self: AdvancedFocusCastBarMixin): number
 ---@field AdjustSpellNameTextWidth fun(self: AdvancedFocusCastBarMixin)
 ---@field AdjustDirection fun(self: AdvancedFocusCastBarMixin, isChannel: boolean)
@@ -143,7 +152,7 @@
 ---@field ToggleUnitIntegration fun(self: AdvancedFocusCastBarMixin)
 ---@field SetTargetNameVisibility fun(self: AdvancedFocusCastBarMixin, bool: boolean)
 ---@field GetMaybeColoredUnitName fun(self: AdvancedFocusCastBarMixin, unit: string): string
----@field SetAlphaFromFeatureFlag fun(self: AdvancedFocusCastBarMixin, interruptDuration: LuaDurationObject)
+---@field SetAlphaFromFeatureFlag fun(self: AdvancedFocusCastBarMixin, interruptDuration: LuaDurationObject, opacity: number)
 ---@field PlayTTS fun(self: AdvancedFocusCastBarMixin, text: string)
 
 -------- library types
@@ -194,6 +203,7 @@
 ---@field copy fun(self: LuaDurationObject): LuaDurationObject
 ---@field EvaluateElapsedPercent fun(self: LuaDurationObject, curve: LuaCurveObject, modifier: number?): number
 ---@field EvaluateRemainingPercent fun(self: LuaDurationObject, curve: LuaCurveObject, modifier: number?): number
+---@field FormatRemainingDuration fun(self: LuaDurationObject, formatter: LuaNumericRuleFormatter, modifier: number?): string
 ---@field GetElapsedDuration fun(self: LuaDurationObject, modifier: number?): number
 ---@field GetElapsedPercent fun(self: LuaDurationObject, modifier: number?): number
 ---@field GetEndTime fun(self: LuaDurationObject, modifier: number?): number
@@ -209,6 +219,14 @@
 ---@field SetTimeFromStart fun(self: LuaDurationObject, startTime: number, duration: number, modRate: number?)
 ---@field SetTimeSpan fun(self: LuaDurationObject, startTime: number, endTime: number)
 ---@field SetToDefaults fun(self: LuaDurationObject)
+
+---@class LuaNumericRuleBreakpoint
+---@field threshold number
+---@field step number
+---@field format string
+
+---@class LuaNumericRuleFormatter
+---@field SetBreakpoints fun(self: LuaNumericRuleFormatter, breakpoints: LuaNumericRuleBreakpoint[])
 
 ---@class Frame
 ---@field SetAlphaFromBoolean fun(self: Frame, bool: boolean, alphaIfTrue: number?, alphaIfFalse: number?)

@@ -1,4 +1,4 @@
-## Interface: 120001
+## Interface: 120107, 120200, 120205, 120207, 16001
 ## Title: Advanced Focus Cast Bar
 ## DefaultState: Enabled
 ## SavedVariables: AdvancedFocusCastBarSaved
@@ -22,7 +22,7 @@ Enum.lua
 Init.lua
 
 Localization\enUS.lua
-Localization\[TextLocale].lua [AllowLoadTextLocale deDE]
+Localization\[TextLocale].lua [AllowLoadTextLocale deDE frFR zhCN esES esMX koKR ruRU itIT ptBR zhTW]
 
 Settings.lua
 AdvancedFocusCastBarMixin.lua

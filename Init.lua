@@ -29,7 +29,7 @@ EventUtil.ContinueOnAddOnLoaded(addonName, function()
 	for key, value in pairs(defaultSettings) do
 		if
 			AdvancedFocusCastBarSaved.Settings[key] == nil
-			or type(value) ~= type(AdvancedFocusCastBarSaved.Settings[key])
+			or (key ~= "CustomSound" and type(value) ~= type(AdvancedFocusCastBarSaved.Settings[key]))
 		then
 			AdvancedFocusCastBarSaved.Settings[key] = value
 		end
@@ -41,11 +41,16 @@ EventUtil.ContinueOnAddOnLoaded(addonName, function()
 		for key, value in pairs(defaultSettings) do
 			if
 				AdvancedFocusCastBarSaved.Settings.TargetSettings[key] == nil
-				or type(value) ~= type(AdvancedFocusCastBarSaved.Settings.TargetSettings[key])
+				or (key ~= "CustomSound" and type(value) ~= type(AdvancedFocusCastBarSaved.Settings.TargetSettings[key]))
 			then
 				AdvancedFocusCastBarSaved.Settings.TargetSettings[key] = value
 			end
 		end
+	end
+
+	-- migration after 1.0.17 to fix incorrect point
+	if AdvancedFocusCastBarSaved.Settings.CustomTextsPosition == "BOTTOMCENTER" then
+		AdvancedFocusCastBarSaved.Settings.CustomTextsPosition = Private.Enum.CustomTextsPosition.BOTTOM
 	end
 
 	for i = 1, #Private.LoginFnQueue do

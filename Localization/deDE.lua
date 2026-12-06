@@ -10,6 +10,13 @@ L.EditMode.TargetAddonName = "Advanced Target Cast Bar"
 
 L.Settings = {}
 
+L.Settings.TargetMarkerScaleLabel = "Zielmarkierungsskalierung"
+L.Settings.TargetMarkerScaleTooltip =
+	"Skaliert die Zielmarkierung relativ zu ihrer Standardgröße. 1 entspricht den Standardmaßen."
+L.Settings.CustomSoundLabel = "Eigener Ton"
+L.Settings.CustomSoundTooltip =
+	"Wähle „Keine“, um zu deaktivieren (Standard). Wenn ausgewählt, hat Vorrang vor dem Text-zu-Sprache-Text."
+
 L.Settings.EditModeReminder =
 	string.format("Einstellungen ausschließlich via Bearbeitungsmodus: Escape > %s.", HUD_EDIT_MODE_MENU)
 
@@ -90,7 +97,7 @@ L.Settings.ShowTargetNameTooltip = nil
 L.Settings.CustomTextPositionLabel = "Textpositionierung"
 L.Settings.CustomTextPositionTooltip = "Kontrolliert die Position des Zielnamens und der Unterbrechungsquelle."
 L.Settings.CustomTextPositionLabels = {
-	[Private.Enum.CustomTextsPosition.BOTTOMCENTER] = "Unten Mitte",
+	[Private.Enum.CustomTextsPosition.BOTTOM] = "Unten Mitte",
 	[Private.Enum.CustomTextsPosition.BOTTOMLEFT] = "Unten Links",
 	[Private.Enum.CustomTextsPosition.BOTTOMRIGHT] = "Unten Rechts",
 	[Private.Enum.CustomTextsPosition.TOPLEFT] = "Oben Links",
@@ -135,16 +142,17 @@ L.Settings.FeatureFlagLabels = {
 	[Private.Enum.FeatureFlag.IgnoreFriendlies] = "Freundliche Ziele ignorieren",
 	[Private.Enum.FeatureFlag.UnfillChannels] = "Kanalisierungszauberanimation leert statt füllt",
 	[Private.Enum.FeatureFlag.HideWhenUninterruptible] = "Nur anzeigen wenn unterbrechbar & kann unterbrechen",
-	[Private.Enum.FeatureFlag.PlaySoundOnCastStart] = "Text-zu-Sprache bei Beginn eines Zaubers abspielen",
+	[Private.Enum.FeatureFlag.PlayTTSOnCastStart] = "Text-zu-Sprache/Ton bei Beginn eines Zaubers abspielen",
 }
 L.Settings.FeatureFlagSettingTitles = {
 	[Private.Enum.FeatureFlag.ShowIcon] = "'Features' links hat weitere Infos im Tooltip",
 	[Private.Enum.FeatureFlag.ShowTargetName] = "Anvisiertes Ziel",
 	[Private.Enum.FeatureFlag.ShowInterruptSource] = "Unterbrechungsquelle",
-	[Private.Enum.FeatureFlag.PlaySoundOnCastStart] = "Toneinstellungen",
+	[Private.Enum.FeatureFlag.PlayTTSOnCastStart] = "Toneinstellungen",
 	[Private.Enum.FeatureFlag.UnfillChannels] = "Weiteres",
 }
 L.Settings.CastStartText = "Wirkt"
+L.Settings.CustomizeTTSOnCastStartButtonText = "Text-zu-Sprache bei Beginn eines Zaubers anpassen"
 
 do
 	local function CreateFeatureFlagTooltip(id, tooltip)
@@ -162,7 +170,7 @@ do
 			"Spielt 'Fokus' (oder 'Ziel') Text-zu-Sprache ab wenn die derzeitg beobachtete Einheit verschwindet, bspw. weil sie getötet wurde, zur Erinnerung ein neues Ziel zu wählen. Nur in Instanzen aktiv!"
 		),
 		CreateFeatureFlagTooltip(
-			Private.Enum.FeatureFlag.PlaySoundOnCastStart,
+			Private.Enum.FeatureFlag.PlayTTSOnCastStart,
 			string.format(
 				"Spielt '%s' Text-zu-Sprache ab wenn die beobachtete Einheit anfängt zu wirken. Bedingungslos, kann nicht prüfen ob du unterbrechen kannst oder ob der Zauber unterbrechbar ist. Nur in Instanzen!",
 				L.Settings.CastStartText

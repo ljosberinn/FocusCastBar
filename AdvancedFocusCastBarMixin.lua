@@ -4,6 +4,27 @@ local LibCustomGlow = LibStub("LibCustomGlow-1.0")
 local LibEditMode = LibStub("LibEditMode")
 local LibSharedMedia = LibStub("LibSharedMedia-3.0")
 
+local RejectsUntaggedSecrets = select(4, GetBuildInfo()) >= 120200
+
+local castTimeFormatter = C_StringUtil.CreateNumericRuleFormatter()
+castTimeFormatter:SetBreakpoints({
+	{
+		threshold = 0,
+		step = 0.1,
+		format = "%.1f",
+	},
+	{
+		threshold = 10,
+		step = 1,
+		format = "%d",
+	},
+	{
+		threshold = 30,
+		step = 1,
+		format = ">30",
+	},
+})
+
 ---@class AdvancedFocusCastBarMixin
 AdvancedFocusCastBarMixin = {}
 
@@ -56,6 +77,12 @@ function AdvancedFocusCastBarMixin:OnLoad()
 		self.CastBar.InterruptBar.Tick:SetSize(2, AdvancedFocusCastBarSaved.Settings.Height)
 		self:AdjustDirection(false)
 		self.CastBar.InterruptBar.Tick:AddMaskTexture(self.CastBar.Mask)
+
+		if RejectsUntaggedSecrets then
+			-- todo: remove this fully after 12.2
+			self.CastBar.InterruptBar:Hide()
+		end
+
 		self.CastBar:SetStatusBarTexture(AdvancedFocusCastBarSaved.Settings.Texture)
 
 		PixelUtil.SetSize(self, AdvancedFocusCastBarSaved.Settings.Width, AdvancedFocusCastBarSaved.Settings.Height)
@@ -84,6 +111,13 @@ function AdvancedFocusCastBarMixin:OnLoad()
 		self:ToggleTargetNameVisibility()
 		self:AdjustCustomTextsPosition()
 		self:AdjustBackgroundOpacity()
+
+		if RejectsUntaggedSecrets then
+			-- todo: also revisit this
+			self.CustomElementsFrame.TargetMarker = self.CustomElementsFrame.TargetMarkerText
+		end
+
+		self:AdjustTargetMarkerScale()
 	end
 
 	-- edit mode setup
@@ -116,6 +150,14 @@ function AdvancedFocusCastBarMixin:OnLoad()
 				return {
 					min = 0.1,
 					max = 5,
+					step = 0.01,
+				}
+			end
+
+			if key == Private.Enum.Setting.TargetMarkerScale then
+				return {
+					min = 0,
+					max = 10,
 					step = 0.01,
 				}
 			end
@@ -286,6 +328,39 @@ function AdvancedFocusCastBarMixin:OnLoad()
 				}
 			end
 
+			if key == Private.Enum.Setting.TargetMarkerScale then
+				local sliderSettings = GetSliderSettingsForOption(key)
+
+				---@param layoutName string
+				---@return number
+				local function Get(layoutName)
+					return AdvancedFocusCastBarSaved.Settings.TargetMarkerScale
+				end
+
+				---@param layoutName string
+				---@param value number
+				local function Set(layoutName, value)
+					value = math.floor(value * 100) / 100
+					if value ~= AdvancedFocusCastBarSaved.Settings.TargetMarkerScale then
+						AdvancedFocusCastBarSaved.Settings.TargetMarkerScale = value
+						Private.EventRegistry:TriggerEvent(Private.Enum.Events.SETTING_CHANGED, key, value)
+					end
+				end
+
+				---@type LibEditModeSlider
+				return {
+					name = L.TargetMarkerScaleLabel,
+					kind = Enum.EditModeSettingDisplayType.Slider,
+					default = defaults.TargetMarkerScale,
+					desc = L.TargetMarkerScaleTooltip,
+					get = Get,
+					set = Set,
+					minValue = sliderSettings.min,
+					maxValue = sliderSettings.max,
+					valueStep = sliderSettings.step,
+				}
+			end
+
 			if key == Private.Enum.Setting.Opacity then
 				local sliderSettings = GetSliderSettingsForOption(key)
 
@@ -412,6 +487,7 @@ function AdvancedFocusCastBarMixin:OnLoad()
 					kind = Enum.EditModeSettingDisplayType.Slider,
 					default = defaults.TickWidth,
 					desc = L.TickWidthTooltip,
+					hidden = RejectsUntaggedSecrets,
 					get = Get,
 					set = Set,
 					minValue = sliderSettings.min,
@@ -619,8 +695,10 @@ function AdvancedFocusCastBarMixin:OnLoad()
 					multiple = false,
 					generator = Generator,
 					set = Set,
-					disabled = not AdvancedFocusCastBarSaved.Settings.FeatureFlags[Private.Enum.FeatureFlag.ShowTargetName]
-						and not AdvancedFocusCastBarSaved.Settings.FeatureFlags[Private.Enum.FeatureFlag.ShowInterruptSource],
+					disabled = not AdvancedFocusCastBarSaved.Settings.FeatureFlags
+						[Private.Enum.FeatureFlag.ShowTargetName]
+						and not AdvancedFocusCastBarSaved.Settings.FeatureFlags
+						[Private.Enum.FeatureFlag.ShowInterruptSource],
 				}
 			end
 
@@ -701,6 +779,48 @@ function AdvancedFocusCastBarMixin:OnLoad()
 					kind = Enum.EditModeSettingDisplayType.Dropdown,
 					desc = L.TextureTooltip,
 					default = defaults.Texture,
+					multiple = false,
+					generator = Generator,
+					set = Set,
+				}
+			end
+
+			if key == Private.Enum.Setting.CustomSound then
+				---@param layoutName string
+				---@param value number|string
+				local function Set(layoutName, value)
+					if AdvancedFocusCastBarSaved.Settings.CustomSound ~= value then
+						AdvancedFocusCastBarSaved.Settings.CustomSound = value
+						Private.EventRegistry:TriggerEvent(Private.Enum.Events.SETTING_CHANGED, key, value)
+						self:PlayCustomSound()
+					end
+				end
+
+				local function Generator(owner, rootDescription, data)
+					local sounds = CopyTable(LibSharedMedia:List(LibSharedMedia.MediaType.SOUND))
+					table.sort(sounds)
+
+					for index, label in pairs(sounds) do
+						local function IsEnabled()
+							return AdvancedFocusCastBarSaved.Settings.CustomSound == label
+						end
+
+						local function SetProxy()
+							Set(LibEditMode:GetActiveLayoutName(), label)
+						end
+
+						rootDescription:CreateRadio(label, IsEnabled, SetProxy)
+					end
+
+					rootDescription:SetScrollMode(30 * 20)
+				end
+
+				---@type LibEditModeDropdown
+				return {
+					name = L.CustomSoundLabel,
+					kind = Enum.EditModeSettingDisplayType.Dropdown,
+					desc = L.CustomSoundTooltip,
+					default = defaults.CustomSound,
 					multiple = false,
 					generator = Generator,
 					set = Set,
@@ -841,6 +961,7 @@ function AdvancedFocusCastBarMixin:OnLoad()
 					name = L.ColorInterruptTickLabel,
 					desc = L.ColorInterruptTickTooltip,
 					default = CreateColorFromHexString(defaults.ColorInterruptTick),
+					hidden = RejectsUntaggedSecrets,
 					set = Set,
 					get = Get,
 					kind = LibEditMode.SettingType.ColorPicker,
@@ -918,7 +1039,7 @@ function AdvancedFocusCastBarMixin:OnLoad()
 						Private.Enum.FeatureFlag.UseTargetClassColor,
 						Private.Enum.FeatureFlag.ShowInterruptSource,
 						Private.Enum.FeatureFlag.UseInterruptSourceClassColor,
-						Private.Enum.FeatureFlag.PlaySoundOnCastStart,
+						Private.Enum.FeatureFlag.PlayTTSOnCastStart,
 						Private.Enum.FeatureFlag.PlayTargetingTTSReminder,
 						Private.Enum.FeatureFlag.UnfillChannels,
 						Private.Enum.FeatureFlag.IgnoreFriendlies,
@@ -933,7 +1054,7 @@ function AdvancedFocusCastBarMixin:OnLoad()
 						end
 
 						if
-							feature == Private.Enum.FeatureFlag.PlaySoundOnCastStart
+							feature == Private.Enum.FeatureFlag.PlayTTSOnCastStart
 							or feature == Private.Enum.FeatureFlag.PlayTargetingTTSReminder
 						then
 							return false
@@ -970,7 +1091,7 @@ function AdvancedFocusCastBarMixin:OnLoad()
 								local thisState = AdvancedFocusCastBarSaved.Settings.FeatureFlags[id]
 
 								local otherId = id == Private.Enum.FeatureFlag.ShowInterruptSource
-										and Private.Enum.FeatureFlag.ShowTargetName
+									and Private.Enum.FeatureFlag.ShowTargetName
 									or Private.Enum.FeatureFlag.ShowInterruptSource
 								local otherState = AdvancedFocusCastBarSaved.Settings.FeatureFlags[otherId]
 
@@ -1298,6 +1419,7 @@ function AdvancedFocusCastBarMixin:OnLoad()
 				CreateSetting(Private.Enum.Setting.FontSize),
 				CreateSetting(Private.Enum.Setting.FontFlags),
 				CreateSetting(Private.Enum.Setting.SecondaryFontScale),
+				CreateSetting(Private.Enum.Setting.TargetMarkerScale),
 				CreateSetting(Private.Enum.Setting.ColorUninterruptible),
 				CreateSetting(Private.Enum.Setting.ColorInterruptibleCanInterrupt),
 				CreateSetting(Private.Enum.Setting.ColorInterruptibleCannotInterrupt),
@@ -1313,6 +1435,7 @@ function AdvancedFocusCastBarMixin:OnLoad()
 			if self.overrideUnit == nil then
 				table.insert(settings, CreateSetting(Private.Enum.Setting.SeparateTarget))
 				table.insert(settings, CreateSetting(Private.Enum.Setting.Unit))
+				table.insert(settings, CreateSetting(Private.Enum.Setting.CustomSound))
 			end
 
 			LibEditMode:AddFrameSettings(self, settings)
@@ -1321,7 +1444,8 @@ function AdvancedFocusCastBarMixin:OnLoad()
 		---@param title string
 		---@param text string
 		---@param button1 string
-		local function CreateEditablePopup(title, text, button1)
+		---@return table
+		local function CreateReadOnlyPopup(title, text, button1)
 			return {
 				id = addonName,
 				whileDead = true,
@@ -1369,28 +1493,53 @@ function AdvancedFocusCastBarMixin:OnLoad()
 			}
 		end
 
-		local function OnImportButtonClick()
-			StaticPopupDialogs[addonName] = {
+		---@param title string
+		---@param button1 string
+		---@param initialText string
+		---@param OnAccept fun(text: string)
+		---@return table
+		local function CreateWritablePopup(title, button1, initialText, OnAccept)
+			local dialogInfo = {
 				id = addonName,
 				whileDead = true,
-				text = Private.L.Settings.Import,
-				button1 = Private.L.Settings.Import,
+				text = title,
+				button1 = button1,
 				button2 = CLOSE,
 				hasEditBox = true,
 				hasWideEditBox = true,
 				editBoxWidth = 350,
 				hideOnEscape = true,
+				editBoxText = initialText,
 				OnAccept = function(popupSelf)
 					local editBox = popupSelf:GetEditBox()
-					local importString = editBox:GetText()
 
+					OnAccept(strtrim(editBox:GetText()))
+				end,
+			}
+
+			if initialText ~= "" then
+				dialogInfo.OnShow = function(popupSelf)
+					local editBox = popupSelf:GetEditBox()
+					editBox:SetText(initialText)
+				end
+			end
+
+			return dialogInfo
+		end
+
+		local function OnImportButtonClick()
+			StaticPopupDialogs[addonName] = CreateWritablePopup(
+				Private.L.Settings.Import,
+				Private.L.Settings.Import,
+				"",
+				function(importString)
 					local success, hasAnyChange = Private.Settings.Import(importString)
 
 					if hasAnyChange and LibEditMode:IsInEditMode() then
 						LibEditMode:RefreshFrameSettings(self)
 					end
-				end,
-			}
+				end
+			)
 
 			StaticPopup_Hide(addonName)
 			StaticPopup_Show(addonName)
@@ -1398,7 +1547,7 @@ function AdvancedFocusCastBarMixin:OnLoad()
 
 		local function OnExportButtonClick()
 			StaticPopupDialogs[addonName] =
-				CreateEditablePopup(Private.L.Settings.Export, Private.Settings.Export(), ACCEPT)
+				CreateReadOnlyPopup(Private.L.Settings.Export, Private.Settings.Export(), ACCEPT)
 
 			StaticPopup_Hide(addonName)
 			StaticPopup_Show(addonName)
@@ -1409,13 +1558,33 @@ function AdvancedFocusCastBarMixin:OnLoad()
 				C_EncodingUtil.DecodeBase64("oURsaW5rWB1odHRwczovL2Rpc2NvcmQuZ2cvQzVTVGpZUnNDRA==")
 			).link
 
-			StaticPopupDialogs[addonName] = CreateEditablePopup("Discord", link, ACCEPT)
+			StaticPopupDialogs[addonName] = CreateReadOnlyPopup("Discord", link, ACCEPT)
+
+			StaticPopup_Hide(addonName)
+			StaticPopup_Show(addonName)
+		end
+
+		local function OnCustomTTSOnCastStartTextClick()
+			StaticPopupDialogs[addonName] = CreateWritablePopup(
+				Private.L.Settings.CustomizeTTSOnCastStartButtonText,
+				ACCEPT,
+				AdvancedFocusCastBarSaved.Settings.CustomTTSOnCastStartText or Private.L.Settings.CastStartText,
+				function(newText)
+					if newText ~= AdvancedFocusCastBarSaved.Settings.CustomTTSOnCastStartText then
+						AdvancedFocusCastBarSaved.Settings.CustomTTSOnCastStartText = newText
+					end
+				end
+			)
 
 			StaticPopup_Hide(addonName)
 			StaticPopup_Show(addonName)
 		end
 
 		LibEditMode:AddFrameSettingsButtons(self, {
+			{
+				click = OnCustomTTSOnCastStartTextClick,
+				text = Private.L.Settings.CustomizeTTSOnCastStartButtonText,
+			},
 			{
 				click = OnImportButtonClick,
 				text = Private.L.Settings.Import,
@@ -1448,8 +1617,17 @@ function AdvancedFocusCastBarMixin:OnLoad()
 
 	self:RegisterUnitEvent("PLAYER_SPECIALIZATION_CHANGED", "player")
 
+	do
+		local playerClass = select(3, UnitClass("player"))
+
+		if playerClass == Constants.UICharacterClasses.Warlock then
+			self:RegisterUnitEvent("UNIT_PET", "player")
+		end
+	end
+
 	self:ToggleTargetMarkerIntegration()
 	self:ToggleUnitIntegration()
+	self:SetFrameStrata("HIGH")
 end
 
 function AdvancedFocusCastBarMixin:GetAssignedUnit()
@@ -1473,10 +1651,10 @@ end
 
 function AdvancedFocusCastBarMixin:AdjustSpellNameTextWidth()
 	local iconSize = AdvancedFocusCastBarSaved.Settings.FeatureFlags[Private.Enum.FeatureFlag.ShowIcon]
-			and AdvancedFocusCastBarSaved.Settings.Height
+		and AdvancedFocusCastBarSaved.Settings.Height
 		or 0
 	local castTimeSize = AdvancedFocusCastBarSaved.Settings.FeatureFlags[Private.Enum.FeatureFlag.ShowCastTime]
-			and 2 * AdvancedFocusCastBarSaved.Settings.Height
+		and 2 * AdvancedFocusCastBarSaved.Settings.Height
 		or 0
 	local maxWidth = AdvancedFocusCastBarSaved.Settings.Width - 4 - iconSize - castTimeSize
 
@@ -1518,6 +1696,76 @@ function AdvancedFocusCastBarMixin:ToggleTargetMarkerIntegration()
 		self:RegisterEvent("RAID_TARGET_UPDATE")
 	else
 		self:UnregisterEvent("RAID_TARGET_UPDATE")
+	end
+end
+
+function AdvancedFocusCastBarMixin:UpdateTargetMarker()
+	if not AdvancedFocusCastBarSaved.Settings.FeatureFlags[Private.Enum.FeatureFlag.ShowTargetMarker] then
+		self.CustomElementsFrame.TargetMarker:Hide()
+		return
+	end
+
+	-- RAID_TARGET_UPDATE only fires when a marker is (un)assigned, not when the
+	-- watched unit itself changes. Re-query the live marker so a focus/target
+	-- swap between casts can't leave a stale icon from the previous unit.
+	local index = GetRaidTargetIndex(self:GetAssignedUnit())
+
+	if index == nil then
+		self.CustomElementsFrame.TargetMarker:Hide()
+	else
+		self:SetTargetMarkerIcon(index)
+		self.CustomElementsFrame.TargetMarker:Show()
+	end
+end
+
+function AdvancedFocusCastBarMixin:SetTargetMarkerIcon(index)
+	if RejectsUntaggedSecrets then
+		-- revisit this once SetRaidTargetIconTexture doesn't throw anymore
+		self.CustomElementsFrame.TargetMarker:SetText(
+			C_ChatInfo.ReplaceIconAndGroupExpressions(string.format("{rt%d}", index), false, true)
+		)
+	else
+		SetRaidTargetIconTexture(self.CustomElementsFrame.TargetMarker, index)
+	end
+end
+
+function AdvancedFocusCastBarMixin:AdjustTargetMarkerScale()
+	-- 16 is the base size the TargetMarker texture is defined at in the XML
+	-- template, so a scale of 1 renders it at its default dimensions
+	local size = 16 * AdvancedFocusCastBarSaved.Settings.TargetMarkerScale
+
+	if RejectsUntaggedSecrets then
+		local font, _, flags = self.CustomElementsFrame.TargetMarker:GetFont()
+		self.CustomElementsFrame.TargetMarker:SetFont(font, size, flags)
+	else
+		self.CustomElementsFrame.TargetMarker:SetSize(size, size)
+	end
+end
+
+function AdvancedFocusCastBarMixin:PlayCustomSound()
+	local path = LibSharedMedia:Fetch(LibSharedMedia.MediaType.SOUND, AdvancedFocusCastBarSaved.Settings.CustomSound,
+		true)
+
+	if path then
+		PlaySoundFile(path, "Master")
+	end
+end
+
+function AdvancedFocusCastBarMixin:MaybePlayCastStartTTS()
+	if
+		AdvancedFocusCastBarSaved.Settings.FeatureFlags[Private.Enum.FeatureFlag.PlayTTSOnCastStart]
+		and self.contentType ~= Private.Enum.ContentType.Raid
+	then
+		-- a selected custom sound takes priority over the text-to-speech text
+		local customSound = AdvancedFocusCastBarSaved.Settings.CustomSound
+
+		if customSound ~= -1 then
+			self:PlayCustomSound()
+			return
+		end
+
+		local text = AdvancedFocusCastBarSaved.Settings.CustomTTSOnCastStartText or Private.L.Settings.CastStartText
+		self:PlayTTS(text)
 	end
 end
 
@@ -1585,14 +1833,12 @@ function AdvancedFocusCastBarMixin:OnSettingsChange(key, value)
 		self:SetWidth(value)
 		self:AdjustIconLayout(AdvancedFocusCastBarSaved.Settings.FeatureFlags[Private.Enum.FeatureFlag.ShowIcon])
 		self:AdjustSpellNameTextWidth()
-		self:HideGlow()
-		self:ShowGlow(false)
+		self:RefreshGlow()
 	elseif key == Private.Enum.Setting.Height then
 		self:SetHeight(value)
 		self:AdjustIconLayout(AdvancedFocusCastBarSaved.Settings.FeatureFlags[Private.Enum.FeatureFlag.ShowIcon])
 		self:AdjustSpellNameTextWidth()
-		self:HideGlow()
-		self:ShowGlow(false)
+		self:RefreshGlow()
 	elseif key == Private.Enum.Setting.Opacity then
 		self:SetAlpha(value)
 	elseif key == Private.Enum.Setting.Texture then
@@ -1604,6 +1850,8 @@ function AdvancedFocusCastBarMixin:OnSettingsChange(key, value)
 		or key == Private.Enum.Setting.SecondaryFontScale
 	then
 		self:SetFontAndFontSize()
+	elseif key == Private.Enum.Setting.TargetMarkerScale then
+		self:AdjustTargetMarkerScale()
 	elseif key == Private.Enum.Setting.ColorUninterruptible then
 		self.colors.Uninterruptible = CreateColorFromHexString(value)
 	elseif key == Private.Enum.Setting.ColorInterruptibleCanInterrupt then
@@ -1611,10 +1859,7 @@ function AdvancedFocusCastBarMixin:OnSettingsChange(key, value)
 	elseif key == Private.Enum.Setting.ColorInterruptibleCannotInterrupt then
 		self.colors.InterruptibleCannotInterrupt = CreateColorFromHexString(value)
 	elseif key == Private.Enum.Setting.ColorGlow then
-		if AdvancedFocusCastBarSaved.Settings.FeatureFlags[Private.Enum.FeatureFlag.ShowImportantSpellsGlow] then
-			self:HideGlow()
-			self:ShowGlow(false)
-		end
+		self:RefreshGlow()
 	elseif key == Private.Enum.Setting.ColorInterruptTick then
 		self.colors.InterruptTick = CreateColorFromHexString(value)
 	elseif key == Private.Enum.Setting.BackgroundOpacity then
@@ -1639,9 +1884,8 @@ function AdvancedFocusCastBarMixin:OnSettingsChange(key, value)
 				self.CastBar.CastTimeText:SetShown(AdvancedFocusCastBarSaved.Settings.FeatureFlags[id])
 				self:AdjustSpellNameTextWidth()
 			elseif id == Private.Enum.FeatureFlag.ShowBorder then
-				self:HideGlow()
 				self.Border:SetShown(AdvancedFocusCastBarSaved.Settings.FeatureFlags[id])
-				self:ShowGlow(false)
+				self:RefreshGlow()
 			elseif id == Private.Enum.FeatureFlag.ShowImportantSpellsGlow then
 				if not AdvancedFocusCastBarSaved.Settings.FeatureFlags[id] then
 					self:HideGlow()
@@ -1681,22 +1925,15 @@ end
 
 function AdvancedFocusCastBarMixin:AdjustCustomTextsPosition()
 	local point = AdvancedFocusCastBarSaved.Settings.CustomTextsPosition
-				== Private.Enum.CustomTextsPosition.BOTTOMCENTER
-			and "BOTTOM"
-		or AdvancedFocusCastBarSaved.Settings.CustomTextsPosition
 
 	local factor = (
-		point == Private.Enum.CustomTextsPosition.TOPLEFT or point == Private.Enum.CustomTextsPosition.TOPRIGHT
-	)
-			and 1
+			point == Private.Enum.CustomTextsPosition.TOPLEFT or point == Private.Enum.CustomTextsPosition.TOPRIGHT
+		)
+		and 1
 		or -1
 
-	for i = 1, 5 do
-		local CustomElementsFrame = self.CustomElementsFrame["TargetNameText" .. i]
-
-		CustomElementsFrame:ClearAllPoints()
-		CustomElementsFrame:SetPoint(point, self, point, 0, 8 * factor)
-	end
+	self.CustomElementsFrame.TargetNameText:ClearAllPoints()
+	self.CustomElementsFrame.TargetNameText:SetPoint(point, self, point, 0, 8 * factor)
 end
 
 function AdvancedFocusCastBarMixin:ToggleTargetNameVisibility()
@@ -1710,10 +1947,7 @@ function AdvancedFocusCastBarMixin:AdjustBackgroundOpacity()
 end
 
 function AdvancedFocusCastBarMixin:SetTargetNameVisibility(bool)
-	for i = 1, 5 do
-		local targetNameFrame = self.CustomElementsFrame["TargetNameText" .. i]
-		targetNameFrame:SetShown(bool)
-	end
+	self.CustomElementsFrame.TargetNameText:SetShown(bool)
 end
 
 function AdvancedFocusCastBarMixin:SetFontAndFontSize()
@@ -1723,11 +1957,7 @@ function AdvancedFocusCastBarMixin:SetFontAndFontSize()
 	local fontStrings = {
 		[self.CastBar.CastTimeText] = AdvancedFocusCastBarSaved.Settings.FontSize,
 		[self.CastBar.SpellNameText] = AdvancedFocusCastBarSaved.Settings.FontSize,
-		[self.CustomElementsFrame.TargetNameText1] = otherSize,
-		[self.CustomElementsFrame.TargetNameText2] = otherSize,
-		[self.CustomElementsFrame.TargetNameText3] = otherSize,
-		[self.CustomElementsFrame.TargetNameText4] = otherSize,
-		[self.CustomElementsFrame.TargetNameText5] = otherSize,
+		[self.CustomElementsFrame.TargetNameText] = otherSize,
 		[self.CustomElementsFrame.InterruptSourceText] = otherSize,
 	}
 
@@ -1736,7 +1966,20 @@ function AdvancedFocusCastBarMixin:SetFontAndFontSize()
 	local flags = AdvancedFocusCastBarSaved.Settings.FontFlags[Private.Enum.FontFlags.OUTLINE] and "OUTLINE" or ""
 
 	for fontString, targetFontSize in pairs(fontStrings) do
-		fontString:SetFont(AdvancedFocusCastBarSaved.Settings.Font, targetFontSize, flags)
+		local ok = pcall(function()
+			fontString:SetFont(AdvancedFocusCastBarSaved.Settings.Font, targetFontSize, flags)
+		end)
+
+		if not ok then
+			fontString:SetFont("Fonts\\FRIZQT__.TTF", targetFontSize, flags)
+			print(
+				string.format(
+					"AdvancedFocusCastBar: The font '%s' is invalid. Falling back to the default font.",
+					AdvancedFocusCastBarSaved.Settings.Font
+				)
+			)
+			AdvancedFocusCastBarSaved.Settings.Font = "Fonts\\FRIZQT__.TTF"
+		end
 
 		if AdvancedFocusCastBarSaved.Settings.FontFlags[Private.Enum.FontFlags.SHADOW] then
 			fontString:SetShadowOffset(1, -1)
@@ -1860,12 +2103,24 @@ function AdvancedFocusCastBarMixin:OnEditModeExit()
 	self:Hide()
 end
 
-function AdvancedFocusCastBarMixin:SetAlphaFromFeatureFlag(interruptDuration)
+function AdvancedFocusCastBarMixin:GetOpacityWithRangeCheck(theOpacity)
+	if AdvancedFocusCastBarSaved.Settings.OutOfRangeOpacity < 1 then
+		local inRange = C_Spell.IsSpellInRange(self.interruptId, self:GetAssignedUnit())
+
+		if inRange ~= nil then
+			theOpacity = inRange == true and theOpacity or AdvancedFocusCastBarSaved.Settings.OutOfRangeOpacity
+		end
+	end
+
+	return theOpacity
+end
+
+function AdvancedFocusCastBarMixin:SetAlphaFromFeatureFlag(interruptDuration, opacity)
 	if AdvancedFocusCastBarSaved.Settings.FeatureFlags[Private.Enum.FeatureFlag.HideWhenUninterruptible] then
 		self:SetAlphaFromBoolean(
 			self.castInformation.notInterruptible,
 			0,
-			C_CurveUtil.EvaluateColorValueFromBoolean(interruptDuration:IsZero(), 1, 0)
+			C_CurveUtil.EvaluateColorValueFromBoolean(interruptDuration:IsZero(), opacity, 0)
 		)
 	end
 end
@@ -1875,13 +2130,15 @@ function AdvancedFocusCastBarMixin:OnUpdate(elapsed)
 		return
 	end
 
-	if
-		self.castInformation.isChannel
-		and AdvancedFocusCastBarSaved.Settings.FeatureFlags[Private.Enum.FeatureFlag.UnfillChannels]
-	then
-		self.CastBar:SetValue(self.castInformation.duration:GetRemainingDuration())
-	else
-		self.CastBar:SetValue(self.castInformation.duration:GetElapsedDuration())
+	if not RejectsUntaggedSecrets then
+		if
+			self.castInformation.isChannel
+			and AdvancedFocusCastBarSaved.Settings.FeatureFlags[Private.Enum.FeatureFlag.UnfillChannels]
+		then
+			self.CastBar:SetValue(self.castInformation.duration:GetRemainingDuration())
+		else
+			self.CastBar:SetValue(self.castInformation.duration:GetElapsedDuration())
+		end
 	end
 
 	self.elapsed = self.elapsed + elapsed
@@ -1893,44 +2150,51 @@ function AdvancedFocusCastBarMixin:OnUpdate(elapsed)
 	self.elapsed = self.elapsed - 0.1
 
 	if AdvancedFocusCastBarSaved.Settings.FeatureFlags[Private.Enum.FeatureFlag.ShowCastTime] then
-		self.CastBar.CastTimeText:SetFormattedText("%.1f", self.castInformation.duration:GetRemainingDuration())
+		self.CastBar.CastTimeText:SetText(self.castInformation.duration:FormatRemainingDuration(castTimeFormatter))
 	end
 
+	-- ensure the following calls will have the expected opacity since they're all pointing to the same value
+	local theOpacity = AdvancedFocusCastBarSaved.Settings.Opacity
+
 	if self.interruptId ~= nil then
-		if AdvancedFocusCastBarSaved.Settings.OutOfRangeOpacity < 1 then
-			local inRange = C_Spell.IsSpellInRange(self.interruptId, self:GetAssignedUnit())
-
-			if inRange ~= nil then
-				self:SetAlpha(inRange == true and 1 or AdvancedFocusCastBarSaved.Settings.OutOfRangeOpacity)
-			end
-		end
-
+		theOpacity = self:GetOpacityWithRangeCheck(theOpacity)
+		self:SetAlpha(theOpacity)
 		local interruptDuration = C_Spell.GetSpellCooldownDuration(self.interruptId)
 
 		if interruptDuration == nil then
 			return
 		end
 
-		self:SetAlphaFromFeatureFlag(interruptDuration)
+		self:SetAlphaFromFeatureFlag(interruptDuration, theOpacity)
 		self:DeriveAndSetNextColor(interruptDuration)
+
+		if RejectsUntaggedSecrets then
+			return
+		end
 
 		if
 			self.castInformation.isChannel
 			and AdvancedFocusCastBarSaved.Settings.FeatureFlags[Private.Enum.FeatureFlag.UnfillChannels]
 		then
 			self.CastBar.Positioner:SetValue(self.castInformation.duration:GetRemainingDuration())
-			self.CastBar.InterruptBar:SetValue(interruptDuration:GetRemainingDuration())
 		else
 			self.CastBar.Positioner:SetValue(self.castInformation.duration:GetElapsedDuration())
-			self.CastBar.InterruptBar:SetValue(interruptDuration:GetRemainingDuration())
 		end
+
+		self.CastBar.InterruptBar:SetValue(interruptDuration:GetRemainingDuration())
 
 		self.CastBar.InterruptBar:SetAlphaFromBoolean(
 			interruptDuration:IsZero(),
 			0,
-			C_CurveUtil.EvaluateColorValueFromBoolean(self.castInformation.notInterruptible, 0, 1)
+			C_CurveUtil.EvaluateColorValueFromBoolean(self.castInformation.notInterruptible, 0, theOpacity)
 		)
+		-- the soft hide immediately following this would override hiding the bar so return.
+		return
 	end
+
+	-- soft hides the bar if the ending event is for some reason missing.
+	-- needs to be this far down to avoid overlapping with out of range alpha
+	self:SetAlphaFromBoolean(self.castInformation.duration:IsZero(), 0, theOpacity)
 end
 
 function AdvancedFocusCastBarMixin:ShowGlow(isImportant)
@@ -1962,9 +2226,16 @@ function AdvancedFocusCastBarMixin:ShowGlow(isImportant)
 end
 
 function AdvancedFocusCastBarMixin:HideGlow()
-	LibCustomGlow.PixelGlow_Stop(
-		AdvancedFocusCastBarSaved.Settings.FeatureFlags[Private.Enum.FeatureFlag.ShowBorder] and self.Border or self
-	)
+	LibCustomGlow.PixelGlow_Stop(self.Border)
+	LibCustomGlow.PixelGlow_Stop(self)
+end
+
+function AdvancedFocusCastBarMixin:RefreshGlow()
+	self:HideGlow()
+
+	if AdvancedFocusCastBarSaved.Settings.FeatureFlags[Private.Enum.FeatureFlag.ShowImportantSpellsGlow] then
+		self:ShowGlow(false)
+	end
 end
 
 function AdvancedFocusCastBarMixin:LoadConditionsProhibitExecution()
@@ -1996,39 +2267,45 @@ function AdvancedFocusCastBarMixin:UnitIsIrrelevant()
 	return false
 end
 
-function AdvancedFocusCastBarMixin:DetectInterruptId()
-	local playerClass = select(3, UnitClass("player"))
+do
+	local eligibleInterrupts = {}
 
-	local classInterruptMap = {
-		[Constants.UICharacterClasses.Warrior] = { 6552 },
-		[Constants.UICharacterClasses.Paladin] = { 96231, 31935 }, -- Rebuke must come before Avenger's Shield
-		[Constants.UICharacterClasses.Hunter] = { 147362, 187707 },
-		[Constants.UICharacterClasses.Rogue] = { 1766 },
-		[Constants.UICharacterClasses.Priest] = { 15487 },
-		[Constants.UICharacterClasses.DeathKnight] = { 47528 },
-		[Constants.UICharacterClasses.Shaman] = { 57994 },
-		[Constants.UICharacterClasses.Mage] = { 2139 },
-		[Constants.UICharacterClasses.Warlock] = { 19647, 89766, 119910, 1276467, 132409 },
-		[Constants.UICharacterClasses.Monk] = { 116705 },
-		[Constants.UICharacterClasses.Druid] = { 38675, 78675, 106839 },
-		[Constants.UICharacterClasses.DemonHunter] = { 183752 },
-		[Constants.UICharacterClasses.Evoker] = { 351338 },
-	}
+	do
+		local playerClass = select(3, UnitClass("player"))
 
-	local eligibleInterrupts = classInterruptMap[playerClass]
+		local classInterruptMap = {
+			[Constants.UICharacterClasses.Warrior] = { 6552 },
+			[Constants.UICharacterClasses.Paladin] = { 96231, 31935 }, -- Rebuke must come before Avenger's Shield
+			[Constants.UICharacterClasses.Hunter] = { 147362, 187707 },
+			[Constants.UICharacterClasses.Rogue] = { 1766 },
+			[Constants.UICharacterClasses.Priest] = { 15487 },
+			[Constants.UICharacterClasses.DeathKnight] = { 47528 },
+			[Constants.UICharacterClasses.Shaman] = { 57994 },
+			[Constants.UICharacterClasses.Mage] = { 2139 },
+			[Constants.UICharacterClasses.Warlock] = { 19647, 89766, 119910, 1276467, 132409 },
+			[Constants.UICharacterClasses.Monk] = { 116705 },
+			[Constants.UICharacterClasses.Druid] = { 38675, 78675, 106839 },
+			[Constants.UICharacterClasses.DemonHunter] = { 183752 },
+			[Constants.UICharacterClasses.Evoker] = { 351338 },
+		}
 
-	for i = 1, #eligibleInterrupts do
-		local id = eligibleInterrupts[i]
-
-		if
-			C_SpellBook.IsSpellKnownOrInSpellBook(id)
-			or C_SpellBook.IsSpellKnownOrInSpellBook(id, Enum.SpellBookSpellBank.Pet)
-		then
-			return id
-		end
+		eligibleInterrupts = classInterruptMap[playerClass]
 	end
 
-	return nil
+	function AdvancedFocusCastBarMixin:DetectInterruptId()
+		for i = 1, #eligibleInterrupts do
+			local id = eligibleInterrupts[i]
+
+			if
+				C_SpellBook.IsSpellKnownOrInSpellBook(id)
+				or C_SpellBook.IsSpellKnownOrInSpellBook(id, Enum.SpellBookSpellBank.Pet)
+			then
+				return id
+			end
+		end
+
+		return nil
+	end
 end
 
 function AdvancedFocusCastBarMixin:DeriveAndSetNextColor(interruptDuration)
@@ -2081,33 +2358,29 @@ function AdvancedFocusCastBarMixin:QueryCastInformation()
 	}
 end
 
-function AdvancedFocusCastBarMixin:GetMaybeColoredUnitName(unit)
-	local name = UnitName(unit)
-
-	if AdvancedFocusCastBarSaved.Settings.FeatureFlags[Private.Enum.FeatureFlag.UseTargetClassColor] then
-		local class = select(2, UnitClass(unit))
-		local color = C_ClassColor.GetClassColor(class)
-
-		return color:WrapTextInColorCode(name)
-	end
-
-	return name
-end
-
 function AdvancedFocusCastBarMixin:ProcessCastInformation()
-	local totalDuration = self.castInformation.duration:GetTotalDuration()
-	self.CastBar:SetMinMaxValues(0, totalDuration)
-	self.CastBar.Positioner:SetMinMaxValues(0, totalDuration)
-	self.CastBar.InterruptBar:SetMinMaxValues(0, totalDuration)
-
-	if
-		self.castInformation.isChannel
+	local duration = self.castInformation.duration
+	local unfill = self.castInformation.isChannel
 		and AdvancedFocusCastBarSaved.Settings.FeatureFlags[Private.Enum.FeatureFlag.UnfillChannels]
-	then
-		self.CastBar:SetValue(totalDuration)
-		self.CastBar.Positioner:SetValue(totalDuration)
+
+	if RejectsUntaggedSecrets then
+		self.CastBar:SetTimerDuration(
+			duration,
+			Enum.StatusBarInterpolation.Immediate,
+			unfill and Enum.StatusBarTimerDirection.RemainingTime or Enum.StatusBarTimerDirection.ElapsedTime
+		)
 	else
-		self.CastBar:SetValue(self.castInformation.duration:GetElapsedDuration())
+		local totalDuration = duration:GetTotalDuration()
+		self.CastBar:SetMinMaxValues(0, totalDuration)
+		self.CastBar.Positioner:SetMinMaxValues(0, totalDuration)
+		self.CastBar.InterruptBar:SetMinMaxValues(0, totalDuration)
+
+		if unfill then
+			self.CastBar:SetValue(totalDuration)
+			self.CastBar.Positioner:SetValue(totalDuration)
+		else
+			self.CastBar:SetValue(duration:GetElapsedDuration())
+		end
 	end
 
 	self:AdjustDirection(self.castInformation.isChannel)
@@ -2118,10 +2391,11 @@ function AdvancedFocusCastBarMixin:ProcessCastInformation()
 	if AdvancedFocusCastBarSaved.Settings.FeatureFlags[Private.Enum.FeatureFlag.ShowImportantSpellsGlow] then
 		self:ShowGlow(self.castInformation.isImportant)
 	else
-		-- looks anti intuitive - because it is.
-		-- once the glow was enabled once, we just never stop it but only hide it to avoid going through the whole
-		-- LibCustomGlow lifecycle again.
-		self:ShowGlow(false)
+		-- Feature is off: stop the glow entirely so LibCustomGlow's per-frame
+		-- OnUpdate (repositioning 8 textures every frame) isn't left running at
+		-- alpha 0 for a bar the user disabled the glow on. Re-acquiring from the
+		-- frame pool on the next important cast is cheap next to that per-frame cost.
+		self:HideGlow()
 	end
 
 	-- interruptId won't change while the castbar is visible, so its set once outside to prevent spamming this
@@ -2135,36 +2409,43 @@ function AdvancedFocusCastBarMixin:ProcessCastInformation()
 
 	-- presence means we're in edit mode
 	if self.demoInterval == nil then
+		self:UpdateTargetMarker()
+
 		if self.interruptId ~= nil then
 			local interruptDuration = C_Spell.GetSpellCooldownDuration(self.interruptId)
 
 			if interruptDuration ~= nil then
-				self:SetAlphaFromFeatureFlag(interruptDuration)
+				-- ensure initial opacity is correct when out of range.
+				local theOpacity = AdvancedFocusCastBarSaved.Settings.Opacity
+				theOpacity = self:GetOpacityWithRangeCheck(theOpacity)
+
+				self:SetAlphaFromFeatureFlag(interruptDuration, theOpacity)
 			end
 		end
 
-		if AdvancedFocusCastBarSaved.Settings.FeatureFlags[Private.Enum.FeatureFlag.ShowTargetName] then
+		if
+			self.contentType ~= Private.Enum.ContentType.Raid
+			and AdvancedFocusCastBarSaved.Settings.FeatureFlags[Private.Enum.FeatureFlag.ShowTargetName]
+		then
 			self:SetTargetNameVisibility(true)
 			local castingUnit = self:GetAssignedUnit()
 
-			if IsInGroup() then
-				local partyMembers = GetNumGroupMembers()
+			local spellTargetName = UnitSpellTargetName(castingUnit)
 
-				for i = 1, partyMembers do
-					local unit = i == partyMembers and "player" or "party" .. i
+			if spellTargetName ~= nil then
+				if AdvancedFocusCastBarSaved.Settings.FeatureFlags[Private.Enum.FeatureFlag.UseTargetClassColor] then
+					local class = UnitSpellTargetClass(castingUnit)
 
-					---@type FontString
-					local frame = self.CustomElementsFrame["TargetNameText" .. i]
-					frame:SetText(self:GetMaybeColoredUnitName(unit))
-					frame:SetAlphaFromBoolean(UnitIsSpellTarget(castingUnit, unit), 1, 0)
+					if class then
+						local color = C_ClassColor.GetClassColor(class)
+						spellTargetName = color:WrapTextInColorCode(spellTargetName)
+					end
 				end
+
+				self.CustomElementsFrame.TargetNameText:SetText(spellTargetName)
+				self.CustomElementsFrame.TargetNameText:SetAlpha(1)
 			else
-				self.CustomElementsFrame.TargetNameText1:SetText(self:GetMaybeColoredUnitName("player"))
-				self.CustomElementsFrame.TargetNameText1:SetAlphaFromBoolean(
-					UnitIsSpellTarget(castingUnit, "player"),
-					1,
-					0
-				)
+				self.CustomElementsFrame.TargetNameText:SetAlpha(0)
 			end
 		else
 			self:SetTargetNameVisibility(false)
@@ -2176,13 +2457,23 @@ function AdvancedFocusCastBarMixin:ProcessCastInformation()
 			self.CustomElementsFrame.TargetMarker:SetShown(index > 0)
 
 			if index > 0 then
-				SetRaidTargetIconTexture(self.CustomElementsFrame.TargetMarker, index)
+				self:SetTargetMarkerIcon(index)
 			end
 		else
 			self.CustomElementsFrame.TargetMarker:Hide()
 		end
 
-		self.CustomElementsFrame.TargetNameText1:SetText(self:GetMaybeColoredUnitName("player"))
+		local name = UnitName("player")
+		if AdvancedFocusCastBarSaved.Settings.FeatureFlags[Private.Enum.FeatureFlag.UseTargetClassColor] then
+			local class = select(2, UnitClass("player"))
+
+			if class then
+				local color = C_ClassColor.GetClassColor(class)
+				name = color:WrapTextInColorCode(name)
+			end
+		end
+
+		self.CustomElementsFrame.TargetNameText:SetText(name)
 		self:SetTargetNameVisibility(true)
 	end
 end
@@ -2192,326 +2483,358 @@ function AdvancedFocusCastBarMixin:PlayTTS(text)
 end
 
 function AdvancedFocusCastBarMixin:FindAppropriateTTSVoiceID()
-	if self.ttsVoiceId then
-		return self.ttsVoiceId
+	local expectsAlternateVoice = C_TTSSettings.GetSetting(Enum.TtsBoolSetting.AlternateSystemVoice)
+	local voice = TextToSpeech_GetSelectedVoice(
+		expectsAlternateVoice and Enum.TtsVoiceType.Alternate or Enum.TtsVoiceType.Standard
+	)
+	if voice == nil then
+		voice = TextToSpeech_GetSelectedVoice(
+			expectsAlternateVoice and Enum.TtsVoiceType.Standard or Enum.TtsVoiceType.Alternate
+		)
 	end
 
-	local ttsVoiceId = C_TTSSettings.GetVoiceOptionID(Enum.TtsVoiceType.Standard)
-	local patternToLookFor = "English"
-
-	for _, voice in pairs(C_VoiceChat.GetTtsVoices()) do
-		if string.find(voice.name, patternToLookFor) ~= nil then
-			self.ttsVoiceId = voice.voiceID
-			return voice.voiceID
-		end
+	if voice == nil then
+		return C_TTSSettings.GetVoiceOptionID(Enum.TtsVoiceType.Standard)
 	end
 
-	self.ttsVoiceId = ttsVoiceId
-
-	return ttsVoiceId
+	return voice.voiceID
 end
 
-function AdvancedFocusCastBarMixin:QueueDelayedHide()
-	-- for channel interrupts, the state has been cleared so we just use dummy values instead
-	self.CastBar:SetMinMaxValues(0, 1)
-	self.CastBar:SetValue(1)
-	self.CastBar:SetStatusBarColor(
-		self.colors.InterruptibleCannotInterrupt.r,
-		self.colors.InterruptibleCannotInterrupt.g,
-		self.colors.InterruptibleCannotInterrupt.b
-	)
+do
+	local elapsedDuration = C_DurationUtil.CreateDuration()
 
-	if AdvancedFocusCastBarSaved.Settings.FeatureFlags[Private.Enum.FeatureFlag.ShowImportantSpellsGlow] then
-		self:ShowGlow(false)
-	end
-
-	local showCastTime = AdvancedFocusCastBarSaved.Settings.FeatureFlags[Private.Enum.FeatureFlag.ShowCastTime]
-
-	if showCastTime then
-		self.CastBar.CastTimeText:Hide()
-	end
-
-	local showTargetName = AdvancedFocusCastBarSaved.Settings.FeatureFlags[Private.Enum.FeatureFlag.ShowTargetName]
-
-	if showTargetName then
-		self:SetTargetNameVisibility(false)
-	end
-
-	self.interruptHidingDelayTimer = C_Timer.NewTimer(1, function()
-		if showCastTime then
-			self.CastBar.CastTimeText:Show()
+	function AdvancedFocusCastBarMixin:QueueDelayedHide()
+		-- for channel interrupts, the state has been cleared so we just use dummy values instead
+		if RejectsUntaggedSecrets then
+			local now = GetTime()
+			elapsedDuration:SetTimeSpan(now - 1, now)
+			self.CastBar:SetTimerDuration(
+				elapsedDuration,
+				Enum.StatusBarInterpolation.Immediate,
+				Enum.StatusBarTimerDirection.ElapsedTime
+			)
+		else
+			self.CastBar:SetMinMaxValues(0, 1)
+			self.CastBar:SetValue(1)
 		end
+
+		self.CastBar:SetStatusBarColor(
+			self.colors.InterruptibleCannotInterrupt.r,
+			self.colors.InterruptibleCannotInterrupt.g,
+			self.colors.InterruptibleCannotInterrupt.b
+		)
+
+		if AdvancedFocusCastBarSaved.Settings.FeatureFlags[Private.Enum.FeatureFlag.ShowImportantSpellsGlow] then
+			self:ShowGlow(false)
+		end
+
+		local showCastTime = AdvancedFocusCastBarSaved.Settings.FeatureFlags[Private.Enum.FeatureFlag.ShowCastTime]
+
+		if showCastTime then
+			self.CastBar.CastTimeText:Hide()
+		end
+
+		local showTargetName = AdvancedFocusCastBarSaved.Settings.FeatureFlags[Private.Enum.FeatureFlag.ShowTargetName]
 
 		if showTargetName then
-			self:SetTargetNameVisibility(true)
+			self:SetTargetNameVisibility(false)
 		end
 
-		self.CustomElementsFrame.InterruptSourceText:Hide()
-		self.interruptHidingDelayTimer = nil
-		self:Hide()
-	end)
+		self.interruptHidingDelayTimer = C_Timer.NewTimer(1, function()
+			if showCastTime then
+				self.CastBar.CastTimeText:Show()
+			end
+
+			if showTargetName then
+				self:SetTargetNameVisibility(true)
+			end
+
+			self.CustomElementsFrame.InterruptSourceText:Hide()
+
+			if not self.interruptHidingDelayTimer:IsCancelled() then
+				self.interruptHidingDelayTimer:Cancel()
+			end
+
+			self.interruptHidingDelayTimer = nil
+			self:Hide()
+		end)
+	end
 end
 
-function AdvancedFocusCastBarMixin:OnEvent(event, ...)
+function AdvancedFocusCastBarMixin:OnCastStartOrUpdate(event)
+	if self:LoadConditionsProhibitExecution() or self:UnitIsIrrelevant() then
+		return
+	end
+
+	self.castInformation = self:QueryCastInformation()
+
+	if self.castInformation == nil then
+		return
+	end
+
+	if self.interruptHidingDelayTimer ~= nil then
+		self.interruptHidingDelayTimer:Invoke()
+	end
+
 	if
 		event == "UNIT_SPELLCAST_START"
-		or event == "UNIT_SPELLCAST_DELAYED"
 		or event == "UNIT_SPELLCAST_CHANNEL_START"
-		or event == "UNIT_SPELLCAST_CHANNEL_UPDATE"
 		or event == "UNIT_SPELLCAST_EMPOWER_START"
-		or event == "UNIT_SPELLCAST_EMPOWER_UPDATE"
 	then
-		if self:LoadConditionsProhibitExecution() or self:UnitIsIrrelevant() then
-			return
-		end
+		self:MaybePlayCastStartTTS()
+	end
 
-		self.castInformation = self:QueryCastInformation()
+	self:ProcessCastInformation()
+	self:Show()
+end
 
-		if self.castInformation == nil then
-			return
-		end
-
-		if self.interruptHidingDelayTimer ~= nil then
-			self.interruptHidingDelayTimer:Invoke()
-			self.interruptHidingDelayTimer = nil
-		end
-
-		if
-			event == "UNIT_SPELLCAST_START"
-			or event == "UNIT_SPELLCAST_CHANNEL_START"
-			or event == "UNIT_SPELLCAST_EMPOWER_START"
-		then
-			if
-				AdvancedFocusCastBarSaved.Settings.FeatureFlags[Private.Enum.FeatureFlag.PlaySoundOnCastStart]
-				and self.contentType == Private.Enum.ContentType.Dungeon
-			then
-				self:PlayTTS(Private.L.Settings.CastStartText)
-			end
-		end
-
-		self:ProcessCastInformation()
-		self:Show()
-	elseif
-		event == "UNIT_SPELLCAST_STOP"
-		or event == "UNIT_SPELLCAST_FAILED"
-		or event == "UNIT_SPELLCAST_INTERRUPTED"
-		or event == "UNIT_SPELLCAST_CHANNEL_STOP"
-		or event == "UNIT_SPELLCAST_EMPOWER_STOP"
+function AdvancedFocusCastBarMixin:OnCastStopOrFail(event, ...)
+	if
+		self:LoadConditionsProhibitExecution()
+		or self:UnitIsIrrelevant()
+		or not self:IsShown()
+		or self.interruptHidingDelayTimer ~= nil
 	then
+		return
+	end
+
+	local interruptedBy = nil
+
+	if AdvancedFocusCastBarSaved.Settings.FeatureFlags[Private.Enum.FeatureFlag.ShowInterruptSource] then
+		if event == "UNIT_SPELLCAST_CHANNEL_STOP" or event == "UNIT_SPELLCAST_INTERRUPTED" then
+			interruptedBy = select(4, ...)
+		elseif event == "UNIT_SPELLCAST_EMPOWER_STOP" then
+			interruptedBy = select(5, ...)
+		end
+	end
+
+	self.castInformation = self:QueryCastInformation()
+
+	if self.castInformation == nil and interruptedBy == nil then
+		self:Hide()
+
+		return
+	end
+
+	local delayHiding = false
+
+	if
+		AdvancedFocusCastBarSaved.Settings.FeatureFlags[Private.Enum.FeatureFlag.ShowInterruptSource]
+		and interruptedBy ~= nil
+	then
+		delayHiding = true
+
+		local interruptName = UnitNameFromGUID(interruptedBy)
+		local interruptColor = nil
+
 		if
-			self:LoadConditionsProhibitExecution()
-			or self:UnitIsIrrelevant()
-			or not self:IsShown()
-			or self.interruptHidingDelayTimer ~= nil
-		then
-			return
-		end
-
-		local interruptedBy = nil
-
-		if AdvancedFocusCastBarSaved.Settings.FeatureFlags[Private.Enum.FeatureFlag.ShowInterruptSource] then
-			if event == "UNIT_SPELLCAST_CHANNEL_STOP" or event == "UNIT_SPELLCAST_INTERRUPTED" then
-				interruptedBy = select(4, ...)
-			elseif event == "UNIT_SPELLCAST_EMPOWER_STOP" then
-				interruptedBy = select(5, ...)
-			end
-		end
-
-		self.castInformation = self:QueryCastInformation()
-
-		if self.castInformation == nil and interruptedBy == nil then
-			self:Hide()
-
-			return
-		end
-
-		local delayHiding = false
-
-		if
-			AdvancedFocusCastBarSaved.Settings.FeatureFlags[Private.Enum.FeatureFlag.ShowInterruptSource]
+			AdvancedFocusCastBarSaved.Settings.FeatureFlags[Private.Enum.FeatureFlag.UseInterruptSourceClassColor]
 			and interruptedBy ~= nil
 		then
-			if interruptedBy ~= nil then
-				delayHiding = true
-
-				local interruptName = UnitNameFromGUID(interruptedBy)
-				local interruptColor = nil
-
-				if
-					AdvancedFocusCastBarSaved.Settings.FeatureFlags[Private.Enum.FeatureFlag.UseInterruptSourceClassColor]
-				then
-					local className = select(2, UnitClassFromGUID(interruptedBy))
-					-- unsure if className yields something for pets, so nilcheck it until confirmed
-					interruptColor = className == nil and nil or C_ClassColor.GetClassColor(className)
-				end
-
-				if interruptColor == nil then
-					interruptColor = CreateColor(1, 1, 1)
-				end
-
-				self.CustomElementsFrame.InterruptSourceText:SetFormattedText(
-					Private.L.Settings.InterruptSourceText,
-					interruptColor == nil and interruptName or interruptColor:WrapTextInColorCode(interruptName)
-				)
-
-				self.CustomElementsFrame.InterruptSourceText:Show()
+			local className = select(2, UnitClassFromGUID(interruptedBy))
+			if className ~= nil then
+				interruptColor = C_ClassColor.GetClassColor(className)
 			end
 		end
 
-		if delayHiding then
-			self:QueueDelayedHide()
-		else
+		if interruptColor == nil then
+			interruptColor = CreateColor(1, 1, 1)
+		end
+
+		self.CustomElementsFrame.InterruptSourceText:SetFormattedText(
+			Private.L.Settings.InterruptSourceText,
+			interruptColor == nil and interruptName or interruptColor:WrapTextInColorCode(interruptName)
+		)
+
+		self.CustomElementsFrame.InterruptSourceText:Show()
+	end
+
+	if delayHiding then
+		self:QueueDelayedHide()
+	else
+		-- when testing against yourself, this avoids breakage when the testing spell is in a macro trying to cast other stuff
+		if event == "UNIT_SPELLCAST_FAILED" and UnitIsUnit(self:GetAssignedUnit(), "player") then
+			return
+		end
+
+		self:Hide()
+	end
+end
+
+function AdvancedFocusCastBarMixin:OnWatchedUnitChanged()
+	if self:LoadConditionsProhibitExecution() then
+		return
+	end
+
+	if not UnitExists(self:GetAssignedUnit()) then
+		if self:IsShown() then
 			self:Hide()
 		end
-	elseif event == "PLAYER_FOCUS_CHANGED" or event == "PLAYER_TARGET_CHANGED" then
-		if self:LoadConditionsProhibitExecution() then
-			return
-		end
-
-		if not UnitExists(AdvancedFocusCastBarSaved.Settings.Unit) then
-			if self:IsShown() then
-				self:Hide()
-			end
-
-			if
-				AdvancedFocusCastBarSaved.Settings.FeatureFlags[Private.Enum.FeatureFlag.PlayTargetingTTSReminder]
-				and self.contentType == Private.Enum.ContentType.Dungeon
-			then
-				-- delay this as focus target dying may imply leaving combat
-				C_Timer.After(1, function()
-					if InCombatLockdown() then
-						self:PlayTTS(AdvancedFocusCastBarSaved.Settings.Unit)
-					end
-				end)
-			end
-
-			return
-		end
-
-		if self:UnitIsIrrelevant() then
-			return
-		end
-
-		self.castInformation = self:QueryCastInformation()
-
-		if self.castInformation == nil then
-			if self:IsShown() then
-				self:Hide()
-			end
-
-			return
-		end
-
-		self:PlayTTS(Private.L.Settings.CastStartText)
-		self:ProcessCastInformation()
-		self:Show()
-	elseif event == "UNIT_SPELLCAST_INTERRUPTIBLE" then
-		if self:LoadConditionsProhibitExecution() then
-			return
-		end
-
-		self.castInformation = self:QueryCastInformation()
-
-		if self.castInformation == nil then
-			return
-		end
-
-		self:DeriveAndSetNextColor()
-	elseif event == "UNIT_SPELLCAST_NOT_INTERRUPTIBLE" then
-		if self:LoadConditionsProhibitExecution() then
-			return
-		end
-
-		self.castInformation = self:QueryCastInformation()
-
-		if self.castInformation == nil then
-			return
-		end
-
-		self:DeriveAndSetNextColor()
-	elseif event == "RAID_TARGET_UPDATE" then
-		local index = GetRaidTargetIndex(AdvancedFocusCastBarSaved.Settings.Unit)
-
-		if index == nil then
-			self.CustomElementsFrame.TargetMarker:Hide()
-		else
-			SetRaidTargetIconTexture(self.CustomElementsFrame.TargetMarker, index)
-			self.CustomElementsFrame.TargetMarker:Show()
-		end
-	elseif
-		event == "ZONE_CHANGED_NEW_AREA"
-		or event == "LOADING_SCREEN_DISABLED"
-		or event == "PLAYER_SPECIALIZATION_CHANGED"
-		or event == "UPDATE_INSTANCE_INFO"
-	then
-		local nextInterruptId = self:DetectInterruptId()
-
-		if nextInterruptId ~= self.interruptId then
-			self.interruptId = nextInterruptId
-
-			Private.EventRegistry:TriggerEvent(Private.Enum.Events.SETTING_CHANGED, Private.Enum.Setting.FeatureFlag, {
-				Private.Enum.FeatureFlag.HideWhenUninterruptible,
-			})
-		end
-
-		local _, instanceType, difficultyId = GetInstanceInfo()
-		-- equivalent to `instanceType == "none"`
-		local nextContentType = Private.Enum.ContentType.OpenWorld
-
-		if instanceType == "raid" then
-			nextContentType = Private.Enum.ContentType.Raid
-		elseif instanceType == "party" then
-			if
-				difficultyId == DifficultyUtil.ID.DungeonTimewalker
-				or difficultyId == DifficultyUtil.ID.DungeonNormal
-				or difficultyId == DifficultyUtil.ID.DungeonHeroic
-				or difficultyId == DifficultyUtil.ID.DungeonMythic
-				or difficultyId == DifficultyUtil.ID.DungeonChallenge
-				or difficultyId == 205 -- follower dungeons
-			then
-				nextContentType = Private.Enum.ContentType.Dungeon
-			end
-		elseif instanceType == "pvp" then
-			nextContentType = Private.Enum.ContentType.Battleground
-		elseif instanceType == "arena" then
-			nextContentType = Private.Enum.ContentType.Arena
-		elseif instanceType == "scenario" then
-			if difficultyId == 208 then
-				nextContentType = Private.Enum.ContentType.Delve
-			end
-		end
-
-		self.contentType = nextContentType
-
-		local specId = PlayerUtil.GetCurrentSpecID()
 
 		if
-			specId == 105 -- restoration druid
-			or specId == 1468 -- preservation evoker
-			or specId == 270 -- mistweaver monk
-			or specId == 65 -- holy paladin
-			or specId == 256 -- discipline priest
-			or specId == 257 -- holy priest
-			or specId == 264 -- restoration shaman
+			AdvancedFocusCastBarSaved.Settings.FeatureFlags[Private.Enum.FeatureFlag.PlayTargetingTTSReminder]
+			and self.contentType == Private.Enum.ContentType.Dungeon
 		then
-			self.role = Private.Enum.Role.Healer
-		elseif
-			specId == 250 -- blood death knight
-			or specId == 581 -- vengeance demon hunter
-			or specId == 104 -- guardian druid
-			or specId == 268 -- brewmaster monk
-			or specId == 66 -- protection paladin
-			or specId == 73 -- protection warrior
-		then
-			self.role = Private.Enum.Role.Tank
-		else
-			self.role = Private.Enum.Role.Damager
+			-- delay this as focus target dying may imply leaving combat
+			C_Timer.After(1, function()
+				if InCombatLockdown() then
+					self:PlayTTS(self:GetAssignedUnit())
+				end
+			end)
 		end
-	elseif event == Private.Enum.Events.EDIT_MODE_POSITION_CHANGED then
-		self:RestoreEditModePosition()
-	elseif event == "FIRST_FRAME_RENDERED" then
-		self.firstFrameTimestamp = GetTime()
-		self:UnregisterEvent("FIRST_FRAME_RENDERED")
+
+		return
+	end
+
+	if self:UnitIsIrrelevant() then
+		-- hide if focus moved to an irrelevant unit.
+		if self:IsShown() then
+			self:Hide()
+		end
+
+		return
+	end
+
+	self.castInformation = self:QueryCastInformation()
+
+	if self.castInformation == nil then
+		if self:IsShown() then
+			self:Hide()
+		end
+
+		return
+	end
+
+	self:MaybePlayCastStartTTS()
+	self:ProcessCastInformation()
+	self:Show()
+end
+
+function AdvancedFocusCastBarMixin:OnInterruptibleChanged()
+	if self:LoadConditionsProhibitExecution() then
+		return
+	end
+
+	self.castInformation = self:QueryCastInformation()
+
+	if self.castInformation == nil then
+		self:Hide()
+		return
+	end
+
+	self:DeriveAndSetNextColor()
+end
+
+function AdvancedFocusCastBarMixin:OnRaidTargetUpdate()
+	self:UpdateTargetMarker()
+end
+
+function AdvancedFocusCastBarMixin:OnZoneOrSpecChanged(event)
+	if
+		event == "LOADING_SCREEN_DISABLED"
+		and not UnitExists(self:GetAssignedUnit())
+		and self:IsShown()
+	then
+		self:Hide()
+	end
+
+	local nextInterruptId = self:DetectInterruptId()
+
+	if nextInterruptId ~= self.interruptId then
+		self.interruptId = nextInterruptId
+
+		Private.EventRegistry:TriggerEvent(Private.Enum.Events.SETTING_CHANGED, Private.Enum.Setting.FeatureFlag, {
+			Private.Enum.FeatureFlag.HideWhenUninterruptible,
+		})
+	end
+
+	local _, instanceType, difficultyId = GetInstanceInfo()
+	-- equivalent to `instanceType == "none"`
+	local nextContentType = Private.Enum.ContentType.OpenWorld
+
+	if instanceType == "raid" then
+		nextContentType = Private.Enum.ContentType.Raid
+	elseif instanceType == "party" then
+		if
+			difficultyId == DifficultyUtil.ID.DungeonTimewalker
+			or difficultyId == DifficultyUtil.ID.DungeonNormal
+			or difficultyId == DifficultyUtil.ID.DungeonHeroic
+			or difficultyId == DifficultyUtil.ID.DungeonMythic
+			or difficultyId == DifficultyUtil.ID.DungeonChallenge
+			or difficultyId == 205 -- follower dungeons
+		then
+			nextContentType = Private.Enum.ContentType.Dungeon
+		end
+	elseif instanceType == "pvp" then
+		nextContentType = Private.Enum.ContentType.Battleground
+	elseif instanceType == "arena" then
+		nextContentType = Private.Enum.ContentType.Arena
+	elseif instanceType == "scenario" then
+		if difficultyId == 208 then
+			nextContentType = Private.Enum.ContentType.Delve
+		end
+	end
+
+	self.contentType = nextContentType
+
+	local role = GetSpecializationRoleByID(PlayerUtil.GetCurrentSpecID())
+
+	if role == "TANK" then
+		self.role = Private.Enum.Role.Tank
+	elseif role == "DAMAGER" then
+		self.role = Private.Enum.Role.Damager
+	else
+		self.role = Private.Enum.Role.Healer
+	end
+end
+
+function AdvancedFocusCastBarMixin:OnFirstFrameRendered()
+	self.firstFrameTimestamp = GetTime()
+	self:UnregisterEvent("FIRST_FRAME_RENDERED")
+end
+
+do
+	local handlers = {
+		UNIT_SPELLCAST_START = AdvancedFocusCastBarMixin.OnCastStartOrUpdate,
+		UNIT_SPELLCAST_DELAYED = AdvancedFocusCastBarMixin.OnCastStartOrUpdate,
+		UNIT_SPELLCAST_CHANNEL_START = AdvancedFocusCastBarMixin.OnCastStartOrUpdate,
+		UNIT_SPELLCAST_CHANNEL_UPDATE = AdvancedFocusCastBarMixin.OnCastStartOrUpdate,
+		UNIT_SPELLCAST_EMPOWER_START = AdvancedFocusCastBarMixin.OnCastStartOrUpdate,
+		UNIT_SPELLCAST_EMPOWER_UPDATE = AdvancedFocusCastBarMixin.OnCastStartOrUpdate,
+
+		UNIT_SPELLCAST_STOP = AdvancedFocusCastBarMixin.OnCastStopOrFail,
+		UNIT_SPELLCAST_FAILED = AdvancedFocusCastBarMixin.OnCastStopOrFail,
+		UNIT_SPELLCAST_INTERRUPTED = AdvancedFocusCastBarMixin.OnCastStopOrFail,
+		UNIT_SPELLCAST_CHANNEL_STOP = AdvancedFocusCastBarMixin.OnCastStopOrFail,
+		UNIT_SPELLCAST_EMPOWER_STOP = AdvancedFocusCastBarMixin.OnCastStopOrFail,
+
+		PLAYER_FOCUS_CHANGED = AdvancedFocusCastBarMixin.OnWatchedUnitChanged,
+		PLAYER_TARGET_CHANGED = AdvancedFocusCastBarMixin.OnWatchedUnitChanged,
+
+		UNIT_SPELLCAST_INTERRUPTIBLE = AdvancedFocusCastBarMixin.OnInterruptibleChanged,
+		UNIT_SPELLCAST_NOT_INTERRUPTIBLE = AdvancedFocusCastBarMixin.OnInterruptibleChanged,
+
+		RAID_TARGET_UPDATE = AdvancedFocusCastBarMixin.OnRaidTargetUpdate,
+
+		ZONE_CHANGED_NEW_AREA = AdvancedFocusCastBarMixin.OnZoneOrSpecChanged,
+		LOADING_SCREEN_DISABLED = AdvancedFocusCastBarMixin.OnZoneOrSpecChanged,
+		PLAYER_SPECIALIZATION_CHANGED = AdvancedFocusCastBarMixin.OnZoneOrSpecChanged,
+		UPDATE_INSTANCE_INFO = AdvancedFocusCastBarMixin.OnZoneOrSpecChanged,
+		UNIT_PET = AdvancedFocusCastBarMixin.OnZoneOrSpecChanged,
+
+		-- custom event routed through Private.EventRegistry; identical to the
+		-- LibEditMode "layout" callback, so reuse that handler.
+		[Private.Enum.Events.EDIT_MODE_POSITION_CHANGED] = AdvancedFocusCastBarMixin.RestoreEditModePosition,
+
+		FIRST_FRAME_RENDERED = AdvancedFocusCastBarMixin.OnFirstFrameRendered,
+	}
+
+	function AdvancedFocusCastBarMixin:OnEvent(event, ...)
+		local handler = handlers[event]
+
+		if handler then
+			handler(self, event, ...)
+		end
 	end
 end
 

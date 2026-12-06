@@ -42,6 +42,14 @@ L.Settings.SecondaryFontScaleLabel = "Secondary Font Scale"
 L.Settings.SecondaryFontScaleTooltip =
 	"Controls the ratio of Cast Target and Interrupt Source text in relation to the general font size."
 
+L.Settings.TargetMarkerScaleLabel = "Target Marker Scale"
+L.Settings.TargetMarkerScaleTooltip =
+	"Scales the target marker relative to its default size. 1 renders it at the default dimensions."
+
+L.Settings.CustomSoundLabel = "Custom Sound"
+L.Settings.CustomSoundTooltip =
+	"Choose None to disable (default). When selected, takes priority over the Text-To-Speech Text."
+
 L.Settings.FrameWidthLabel = "Width"
 L.Settings.FrameWidthTooltip = nil
 
@@ -89,7 +97,7 @@ L.Settings.ShowTargetNameTooltip = nil
 L.Settings.CustomTextPositionLabel = "Text Position"
 L.Settings.CustomTextPositionTooltip = "Controls position of Target Name text as well as Interrupt Source text."
 L.Settings.CustomTextPositionLabels = {
-	[Private.Enum.CustomTextsPosition.BOTTOMCENTER] = "Bottom Center",
+	[Private.Enum.CustomTextsPosition.BOTTOM] = "Bottom Center",
 	[Private.Enum.CustomTextsPosition.BOTTOMLEFT] = "Bottom Left",
 	[Private.Enum.CustomTextsPosition.BOTTOMRIGHT] = "Bottom Right",
 	[Private.Enum.CustomTextsPosition.TOPLEFT] = "Top Left",
@@ -133,16 +141,17 @@ L.Settings.FeatureFlagLabels = {
 	[Private.Enum.FeatureFlag.IgnoreFriendlies] = "Ignore Friendlies",
 	[Private.Enum.FeatureFlag.UnfillChannels] = "(Un)Fill Channels",
 	[Private.Enum.FeatureFlag.HideWhenUninterruptible] = "Only show when interruptible & can interrupt",
-	[Private.Enum.FeatureFlag.PlaySoundOnCastStart] = "Play TTS on Cast Start",
+	[Private.Enum.FeatureFlag.PlayTTSOnCastStart] = "Play TTS/Sound on Cast Start",
 }
 L.Settings.FeatureFlagSettingTitles = {
 	[Private.Enum.FeatureFlag.ShowIcon] = "For more info, hover 'Features' on the left",
 	[Private.Enum.FeatureFlag.ShowTargetName] = "Cast Target Settings",
 	[Private.Enum.FeatureFlag.ShowInterruptSource] = "Interrupt Source Settings",
-	[Private.Enum.FeatureFlag.PlaySoundOnCastStart] = "Sound Settings",
+	[Private.Enum.FeatureFlag.PlayTTSOnCastStart] = "Sound Settings",
 	[Private.Enum.FeatureFlag.UnfillChannels] = "Other",
 }
 L.Settings.CastStartText = "Cast"
+L.Settings.CustomizeTTSOnCastStartButtonText = "Customize TTS On Cast Start Text"
 
 do
 	local function CreateFeatureFlagTooltip(id, tooltip)
@@ -163,7 +172,7 @@ do
 			"Plays 'focus' (or 'target') text-to-speech when your current observed unit disappears as a reminder to pick a new one. Only in dungeons!"
 		),
 		CreateFeatureFlagTooltip(
-			Private.Enum.FeatureFlag.PlaySoundOnCastStart,
+			Private.Enum.FeatureFlag.PlayTTSOnCastStart,
 			string.format(
 				"Plays '%s' text-to-speech when your observed unit starts casting. Unconditional, cannot verify whether you can interrupt or is interruptible. Only in dungeons!",
 				L.Settings.CastStartText
