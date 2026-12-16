@@ -19,7 +19,7 @@
 - (don't) show border, cast time, spell icon, raid marker, target of cast, interrupt source
 - font and font size selection, powered by [LibSharedMedia](https://www.curseforge.com/wow/addons/libsharedmedia-3-0) and more
 - texture selection, powered by [LibSharedMedia](https://www.curseforge.com/wow/addons/libsharedmedia-3-0)
-- important spell highlighting, powered by [LibCustomGlow](https://github.com/Stanzilla/LibCustomGlow)
+- important spell highlighting
 - focus tts reminder when your focus disappears mid combat as a reminder to pick a new one
 - out of range opacity
 - load conditions: don't load on certain content types or roles

@@ -76,6 +76,7 @@
                     <Anchor point="BOTTOMRIGHT" x="1" y="-1" />
                 </Anchors>
             </Frame>
+            <Frame parentKey="Glow" inherits="AdvancedFocusCastBarPixelGlowTemplate" hidden="true" />
             <Frame parentKey="CustomElementsFrame" setAllPoints="true">
                 <Layers>
                     <Layer level="OVERLAY">
@@ -104,9 +105,16 @@
                 </Layers>
             </Frame>
         </Frames>
+        <Animations>
+            <!-- drives the 10 Hz refresh from the engine, so no Lua runs on the frames in between -->
+            <AnimationGroup parentKey="Ticker" looping="REPEAT">
+                <Animation duration="0.1" />
+            </AnimationGroup>
+        </Animations>
         <Scripts>
             <OnLoad method="OnLoad" />
-            <OnUpdate method="OnUpdate" />
+            <OnShow method="OnShow" />
+            <OnHide method="OnHide" />
             <OnEvent method="OnEvent" />
         </Scripts>
     </Frame>
