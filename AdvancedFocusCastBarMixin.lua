@@ -1,10 +1,12 @@
 ---@type string, AdvancedFocusCastBar
 local addonName, Private = ...
-local LibCustomGlow = LibStub("LibCustomGlow-1.0")
 local LibEditMode = LibStub("LibEditMode")
 local LibSharedMedia = LibStub("LibSharedMedia-3.0")
 
 local RejectsUntaggedSecrets = select(4, GetBuildInfo()) >= 120200
+
+-- 64x64; row k has its first k texels lit, so the sampled row sets the dash length per 64-texel period
+local GlowDashTexture = "Interface\\AddOns\\" .. addonName .. "\\Media\\PixelGlowDash.tga"
 
 local castTimeFormatter = C_StringUtil.CreateNumericRuleFormatter()
 castTimeFormatter:SetBreakpoints({
@@ -30,7 +32,6 @@ AdvancedFocusCastBarMixin = {}
 
 function AdvancedFocusCastBarMixin:OnLoad()
 	self:Hide()
-	self.elapsed = 0
 
 	self.events = {
 		-- start or update events
@@ -102,7 +103,23 @@ function AdvancedFocusCastBarMixin:OnLoad()
 			if texture then
 				texture:SetDrawLayer("BORDER")
 			end
+			self.castBarTexture = texture
 		end
+
+		for _, side in ipairs({ "Top", "Right", "Bottom", "Left" }) do
+			self.Glow[side]:SetTexture(GlowDashTexture, "REPEAT", "CLAMP", "NEAREST")
+		end
+
+		self.Glow:SetScript("OnShow", function(glow)
+			glow.Animation:Play()
+		end)
+		self.Glow:SetScript("OnHide", function(glow)
+			glow.Animation:Stop()
+		end)
+
+		self.Ticker:SetScript("OnLoop", function()
+			self:OnTick()
+		end)
 
 		self.Border:SetBackdrop({
 			edgeFile = "Interface\\Buttons\\WHITE8x8",
@@ -1568,6 +1585,7 @@ function AdvancedFocusCastBarMixin:OnLoad()
 	self:ToggleInterruptCooldownIntegration()
 	self:ToggleUnitIntegration()
 	self:SetFrameStrata("HIGH")
+	self:LayoutGlow()
 end
 
 function AdvancedFocusCastBarMixin:ToggleUnitIntegration()
@@ -1597,10 +1615,20 @@ function AdvancedFocusCastBarMixin:AdjustSpellNameTextWidth()
 end
 
 function AdvancedFocusCastBarMixin:AdjustDirection(isChannel)
+	local unfill = isChannel and AdvancedFocusCastBarSaved.Settings.FeatureFlags[Private.Enum.FeatureFlag.UnfillChannels]
+	local mode = unfill and 2 or isChannel and 1 or 0
+
+	-- runs on every cast start, but the layout only differs between casts, channels and unfilling channels
+	if mode == self.directionMode then
+		return
+	end
+
+	self.directionMode = mode
+
 	self.CastBar.InterruptBar:ClearAllPoints()
 	self.CastBar.InterruptBar.Tick:ClearAllPoints()
 
-	if isChannel and AdvancedFocusCastBarSaved.Settings.FeatureFlags[Private.Enum.FeatureFlag.UnfillChannels] then
+	if unfill then
 		self.CastBar:SetReverseFill(false)
 		self.CastBar.Positioner:SetReverseFill(false)
 		self.CastBar.InterruptBar:SetReverseFill(true)
@@ -1745,9 +1773,11 @@ function AdvancedFocusCastBarMixin:ShouldShowInterruptCooldown()
 		and AdvancedFocusCastBarSaved.Settings.FeatureFlags[Private.Enum.FeatureFlag.ShowInterruptCooldown] == true
 end
 
+-- cooldown events fire on every GCD in combat, so they are only listened to while the bar is shown
 function AdvancedFocusCastBarMixin:ToggleInterruptCooldownIntegration()
 	if
 		RejectsUntaggedSecrets
+		and self:IsShown()
 		and AdvancedFocusCastBarSaved.Settings.FeatureFlags[Private.Enum.FeatureFlag.ShowInterruptCooldown]
 	then
 		self:RegisterEvent("SPELL_UPDATE_COOLDOWN")
@@ -1775,11 +1805,46 @@ function AdvancedFocusCastBarMixin:UpdateInterruptCooldown()
 	end
 end
 
-function AdvancedFocusCastBarMixin:OnSpellUpdateCooldown()
-	-- the bar refreshes on show anyway, and the edit mode preview drives its own cooldown
-	if self:IsShown() and self.demoInterval == nil then
+do
+	---@param spellID number?
+	---@param interruptId number
+	---@return boolean
+	local function IsOtherSpell(spellID, interruptId)
+		return spellID ~= nil and not issecretvalue(spellID) and spellID ~= interruptId
+	end
+
+	function AdvancedFocusCastBarMixin:OnSpellUpdateCooldown(event, spellID, baseSpellID)
+		-- the edit mode preview drives its own cooldown
+		if self.demoInterval ~= nil then
+			return
+		end
+
+		-- a nil spellID asks for a full refresh; anything else names the changed spell like
+		-- CooldownViewerItemMixin:NeedsCooldownUpdate expects. Pet cooldown events have no payload.
+		if
+			IsOtherSpell(spellID, self.interruptId)
+			and (baseSpellID == nil or IsOtherSpell(baseSpellID, self.interruptId))
+		then
+			return
+		end
+
 		self:UpdateInterruptCooldown()
 	end
+end
+
+function AdvancedFocusCastBarMixin:OnShow()
+	self.Ticker:Play()
+	self:ToggleInterruptCooldownIntegration()
+
+	-- cooldown events are ignored while hidden, so catch up here
+	if self.demoInterval == nil then
+		self:UpdateInterruptCooldown()
+	end
+end
+
+function AdvancedFocusCastBarMixin:OnHide()
+	self.Ticker:Stop()
+	self:ToggleInterruptCooldownIntegration()
 end
 
 function AdvancedFocusCastBarMixin:OnSettingsChange(key, value)
@@ -1797,6 +1862,7 @@ function AdvancedFocusCastBarMixin:OnSettingsChange(key, value)
 		self:SetAlpha(value)
 	elseif key == Private.Enum.Setting.Texture then
 		self.CastBar:SetStatusBarTexture(value)
+		self.castBarTexture = self.CastBar:GetStatusBarTexture()
 	elseif
 		key == Private.Enum.Setting.Font
 		or key == Private.Enum.Setting.FontSize
@@ -2058,36 +2124,20 @@ function AdvancedFocusCastBarMixin:SetAlphaFromFeatureFlag(interruptDuration, op
 	end
 end
 
-function AdvancedFocusCastBarMixin:OnUpdate(elapsed)
+-- runs at 10 Hz off the Ticker animation while shown; the bars themselves are timer driven
+function AdvancedFocusCastBarMixin:OnTick()
 	if self.interruptHidingDelayTimer ~= nil then
 		return
 	end
 
-	if not RejectsUntaggedSecrets then
-		if
-			self.castInformation.isChannel
-			and AdvancedFocusCastBarSaved.Settings.FeatureFlags[Private.Enum.FeatureFlag.UnfillChannels]
-		then
-			self.CastBar:SetValue(self.castInformation.duration:GetRemainingDuration())
-		else
-			self.CastBar:SetValue(self.castInformation.duration:GetElapsedDuration())
-		end
-	end
+	local settings = AdvancedFocusCastBarSaved.Settings
 
-	self.elapsed = self.elapsed + elapsed
-
-	if self.elapsed < 0.1 then
-		return
-	end
-
-	self.elapsed = self.elapsed - 0.1
-
-	if AdvancedFocusCastBarSaved.Settings.FeatureFlags[Private.Enum.FeatureFlag.ShowCastTime] then
+	if settings.FeatureFlags[Private.Enum.FeatureFlag.ShowCastTime] then
 		self.CastBar.CastTimeText:SetText(self.castInformation.duration:FormatRemainingDuration(castTimeFormatter))
 	end
 
 	-- ensure the following calls will have the expected opacity since they're all pointing to the same value
-	local theOpacity = AdvancedFocusCastBarSaved.Settings.Opacity
+	local theOpacity = settings.Opacity
 
 	if self.interruptId ~= nil then
 		theOpacity = self:GetOpacityWithRangeCheck(theOpacity)
@@ -2103,15 +2153,6 @@ function AdvancedFocusCastBarMixin:OnUpdate(elapsed)
 
 		if RejectsUntaggedSecrets then
 			return
-		end
-
-		if
-			self.castInformation.isChannel
-			and AdvancedFocusCastBarSaved.Settings.FeatureFlags[Private.Enum.FeatureFlag.UnfillChannels]
-		then
-			self.CastBar.Positioner:SetValue(self.castInformation.duration:GetRemainingDuration())
-		else
-			self.CastBar.Positioner:SetValue(self.castInformation.duration:GetElapsedDuration())
 		end
 
 		self.CastBar.InterruptBar:SetValue(interruptDuration:GetRemainingDuration())
@@ -2130,44 +2171,77 @@ function AdvancedFocusCastBarMixin:OnUpdate(elapsed)
 	self:SetAlphaFromBoolean(self.castInformation.duration:IsZero(), 0, theOpacity)
 end
 
-function AdvancedFocusCastBarMixin:ShowGlow(isImportant)
-	local frame = AdvancedFocusCastBarSaved.Settings.FeatureFlags[Private.Enum.FeatureFlag.ShowBorder] and self.Border
-		or self
+do
+	-- LibCustomGlow's PixelGlow defaults, which this glow replicates
+	local lineCount = 8
+	local dashTextureSize = 64
 
-	if frame._PixelGlow == nil then
-		local color = CreateColorFromHexString(AdvancedFocusCastBarSaved.Settings.ColorGlow)
+	function AdvancedFocusCastBarMixin:LayoutGlow()
+		local settings = AdvancedFocusCastBarSaved.Settings
+		local glow = self.Glow
+		local host = self
+		local width, height = settings.Width, settings.Height
 
-		LibCustomGlow.PixelGlow_Start(
-			frame, -- frame
-			color, -- color
-			nil, -- N
-			nil, -- frequency
-			nil, -- length
-			nil, -- thickness
-			nil, -- xOffset
-			nil, -- yOffset
-			nil, -- border
-			nil, -- key
-			nil -- frameLevel
-		)
+		if settings.FeatureFlags[Private.Enum.FeatureFlag.ShowBorder] then
+			host = self.Border
+			-- the border is anchored 1px outside the bar on every side
+			width = width + 2
+			height = height + 2
+		end
 
+		glow:ClearAllPoints()
+		glow:SetAllPoints(host)
+		glow:SetFrameLevel(host:GetFrameLevel() + 8)
 		-- needed to layer above the glow
-		self.CustomElementsFrame:SetFrameLevel(frame._PixelGlow:GetFrameLevel() + 1)
-	end
+		self.CustomElementsFrame:SetFrameLevel(glow:GetFrameLevel() + 1)
 
-	frame._PixelGlow:SetAlphaFromBoolean(isImportant)
+		-- u runs clockwise along the perimeter from the top-left corner in dash spacings, so each side
+		-- continues the pattern where the previous one ends and dashes flow around the corners
+		local spacing = 2 * (width + height) / lineCount
+		local topRight = width / spacing
+		local bottomRight = (width + height) / spacing
+		local bottomLeft = (2 * width + height) / spacing
+
+		local length = math.min(math.floor((width + height) * (2 / lineCount - 0.1)), width, height)
+		local row = math.max(1, math.min(dashTextureSize - 1, math.floor(length / spacing * dashTextureSize + 0.5)))
+		-- stay inside the row so NEAREST filtering never samples a neighbour
+		local top = (row + 0.25) / dashTextureSize
+		local bottom = (row + 0.75) / dashTextureSize
+
+		glow.Animation:Stop()
+		glow.Top:SetTexCoord(0, topRight, top, bottom)
+		glow.Right:SetTexCoord(topRight, top, bottomRight, top, topRight, bottom, bottomRight, bottom)
+		glow.Bottom:SetTexCoord(bottomLeft, bottomRight, top, bottom)
+		glow.Left:SetTexCoord(lineCount, top, bottomLeft, top, lineCount, bottom, bottomLeft, bottom)
+
+		local r, g, b, a = CreateColorFromHexString(settings.ColorGlow):GetRGBA()
+
+		for _, side in ipairs({ "Top", "Right", "Bottom", "Left" }) do
+			glow[side]:SetVertexColor(r, g, b, a)
+		end
+
+		if glow:IsVisible() then
+			glow.Animation:Play()
+		end
+	end
+end
+
+function AdvancedFocusCastBarMixin:ShowGlow(isImportant)
+	self.Glow:Show()
+	self.Glow:SetAlphaFromBoolean(isImportant)
 end
 
 function AdvancedFocusCastBarMixin:HideGlow()
-	LibCustomGlow.PixelGlow_Stop(self.Border)
-	LibCustomGlow.PixelGlow_Stop(self)
+	self.Glow:Hide()
 end
 
 function AdvancedFocusCastBarMixin:RefreshGlow()
-	self:HideGlow()
+	self:LayoutGlow()
 
 	if AdvancedFocusCastBarSaved.Settings.FeatureFlags[Private.Enum.FeatureFlag.ShowImportantSpellsGlow] then
 		self:ShowGlow(false)
+	else
+		self:HideGlow()
 	end
 end
 
@@ -2246,7 +2320,7 @@ function AdvancedFocusCastBarMixin:DeriveAndSetNextColor(interruptDuration)
 
 	local bool = (interruptDuration or C_Spell.GetSpellCooldownDuration(self.interruptId)):IsZero()
 
-	self.CastBar:GetStatusBarTexture():SetVertexColorFromBoolean(
+	self.castBarTexture:SetVertexColorFromBoolean(
 		self.castInformation.notInterruptible,
 		self.colors.Uninterruptible,
 		C_CurveUtil.EvaluateColorFromBoolean(
@@ -2294,24 +2368,15 @@ function AdvancedFocusCastBarMixin:ProcessCastInformation()
 	local unfill = self.castInformation.isChannel
 		and AdvancedFocusCastBarSaved.Settings.FeatureFlags[Private.Enum.FeatureFlag.UnfillChannels]
 
-	if RejectsUntaggedSecrets then
-		self.CastBar:SetTimerDuration(
-			duration,
-			Enum.StatusBarInterpolation.Immediate,
-			unfill and Enum.StatusBarTimerDirection.RemainingTime or Enum.StatusBarTimerDirection.ElapsedTime
-		)
-	else
-		local totalDuration = duration:GetTotalDuration()
-		self.CastBar:SetMinMaxValues(0, totalDuration)
-		self.CastBar.Positioner:SetMinMaxValues(0, totalDuration)
-		self.CastBar.InterruptBar:SetMinMaxValues(0, totalDuration)
+	local direction = unfill and Enum.StatusBarTimerDirection.RemainingTime
+		or Enum.StatusBarTimerDirection.ElapsedTime
 
-		if unfill then
-			self.CastBar:SetValue(totalDuration)
-			self.CastBar.Positioner:SetValue(totalDuration)
-		else
-			self.CastBar:SetValue(duration:GetElapsedDuration())
-		end
+	self.CastBar:SetTimerDuration(duration, Enum.StatusBarInterpolation.Immediate, direction)
+
+	if not RejectsUntaggedSecrets then
+		-- the interrupt bar hangs off the positioner's fill edge, so the positioner tracks the cast like the bar
+		self.CastBar.Positioner:SetTimerDuration(duration, Enum.StatusBarInterpolation.Immediate, direction)
+		self.CastBar.InterruptBar:SetMinMaxValues(0, duration:GetTotalDuration())
 	end
 
 	self:AdjustDirection(self.castInformation.isChannel)
@@ -2323,16 +2388,12 @@ function AdvancedFocusCastBarMixin:ProcessCastInformation()
 	if AdvancedFocusCastBarSaved.Settings.FeatureFlags[Private.Enum.FeatureFlag.ShowImportantSpellsGlow] then
 		self:ShowGlow(self.castInformation.isImportant)
 	else
-		-- Feature is off: stop the glow entirely so LibCustomGlow's per-frame
-		-- OnUpdate (repositioning 8 textures every frame) isn't left running at
-		-- alpha 0 for a bar the user disabled the glow on. Re-acquiring from the
-		-- frame pool on the next important cast is cheap next to that per-frame cost.
 		self:HideGlow()
 	end
 
 	-- interruptId won't change while the castbar is visible, so its set once outside to prevent spamming this
 	if self.interruptId == nil then
-		self.CastBar:GetStatusBarTexture():SetVertexColorFromBoolean(
+		self.castBarTexture:SetVertexColorFromBoolean(
 			self.castInformation.notInterruptible,
 			self.colors.Uninterruptible,
 			self.colors.InterruptibleCannotInterrupt
@@ -2342,7 +2403,6 @@ function AdvancedFocusCastBarMixin:ProcessCastInformation()
 	-- presence means we're in edit mode
 	if self.demoInterval == nil then
 		self:UpdateTargetMarker()
-		self:UpdateInterruptCooldown()
 
 		if self.interruptId ~= nil then
 			local interruptDuration = C_Spell.GetSpellCooldownDuration(self.interruptId)
@@ -2448,17 +2508,21 @@ do
 
 	function AdvancedFocusCastBarMixin:QueueDelayedHide()
 		-- for channel interrupts, the state has been cleared so we just use dummy values instead
-		if RejectsUntaggedSecrets then
-			local now = GetTime()
-			elapsedDuration:SetTimeSpan(now - 1, now)
-			self.CastBar:SetTimerDuration(
+		local now = GetTime()
+		elapsedDuration:SetTimeSpan(now - 1, now)
+		self.CastBar:SetTimerDuration(
+			elapsedDuration,
+			Enum.StatusBarInterpolation.Immediate,
+			Enum.StatusBarTimerDirection.ElapsedTime
+		)
+
+		if not RejectsUntaggedSecrets then
+			-- park the interrupt bar past the end instead of letting it follow the stopped cast
+			self.CastBar.Positioner:SetTimerDuration(
 				elapsedDuration,
 				Enum.StatusBarInterpolation.Immediate,
 				Enum.StatusBarTimerDirection.ElapsedTime
 			)
-		else
-			self.CastBar:SetMinMaxValues(0, 1)
-			self.CastBar:SetValue(1)
 		end
 
 		self.CastBar:SetStatusBarColor(
@@ -2694,6 +2758,7 @@ function AdvancedFocusCastBarMixin:OnZoneOrSpecChanged(event)
 
 		self:AdjustIconLayout()
 		self:AdjustSpellNameTextWidth()
+		self:UpdateInterruptCooldown()
 
 		Private.EventRegistry:TriggerEvent(Private.Enum.Events.SETTING_CHANGED, Private.Enum.Setting.FeatureFlag, {
 			Private.Enum.FeatureFlag.HideWhenUninterruptible,

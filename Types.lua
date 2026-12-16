@@ -85,8 +85,12 @@
 ---@field DesaturatedIcon Texture
 ---@field Cooldown Cooldown
 
----@class AdvancedFocusCastBarBorder : BackdropTemplate
----@field _PixelGlow Frame?
+---@class AdvancedFocusCastBarPixelGlow : Frame
+---@field Top Texture
+---@field Right Texture
+---@field Bottom Texture
+---@field Left Texture
+---@field Animation AnimationGroup
 
 ---@class AdvancedFocusCastBarColors
 ---@field Uninterruptible colorRGBA
@@ -101,7 +105,9 @@
 ---@field Icon Texture
 ---@field CastBar CustomCastBar
 ---@field InterruptCooldown AdvancedFocusCastBarInterruptCooldown
----@field Border AdvancedFocusCastBarBorder
+---@field Border BackdropTemplate
+---@field Glow AdvancedFocusCastBarPixelGlow
+---@field Ticker AnimationGroup
 ---@field CustomElementsFrame AdvancedFocusCastBarCustomElementsFrame
 ---@field Selection EditModeSelection
 ---@field private interruptId number?
@@ -112,7 +118,8 @@
 ---@field private demoInterval table?
 ---@field private firstFrameTimestamp number
 ---@field private interruptHidingDelayTimer FunctionContainer?
----@field private elapsed number
+---@field private castBarTexture Texture
+---@field private directionMode number?
 ---@field private events table<WowEvent>
 ---@field OnLoad fun(self: AdvancedFocusCastBarMixin)
 ---@field IsPastLoadingScreen fun(self: AdvancedFocusCastBarMixin): boolean
@@ -123,7 +130,9 @@
 ---@field ShouldShowInterruptCooldown fun(self: AdvancedFocusCastBarMixin): boolean
 ---@field ToggleInterruptCooldownIntegration fun(self: AdvancedFocusCastBarMixin)
 ---@field UpdateInterruptCooldown fun(self: AdvancedFocusCastBarMixin)
----@field OnSpellUpdateCooldown fun(self: AdvancedFocusCastBarMixin)
+---@field OnSpellUpdateCooldown fun(self: AdvancedFocusCastBarMixin, event: string, spellID: number?, baseSpellID: number?)
+---@field OnShow fun(self: AdvancedFocusCastBarMixin)
+---@field OnHide fun(self: AdvancedFocusCastBarMixin)
 ---@field OnSettingsChange fun(self: AdvancedFocusCastBarMixin, key: Setting, value: any)
 ---@field ToggleTargetNameVisibility fun(self: AdvancedFocusCastBarMixin)
 ---@field SetFontAndFontSize fun(self: AdvancedFocusCastBarMixin)
@@ -133,7 +142,8 @@
 ---@field ToggleDemo fun(self: AdvancedFocusCastBarMixin)
 ---@field OnEditModeEnter fun(self: AdvancedFocusCastBarMixin)
 ---@field OnEditModeExit fun(self: AdvancedFocusCastBarMixin)
----@field OnUpdate fun(self: AdvancedFocusCastBarMixin, elapsed: number)
+---@field OnTick fun(self: AdvancedFocusCastBarMixin)
+---@field LayoutGlow fun(self: AdvancedFocusCastBarMixin)
 ---@field ShowGlow fun(self: AdvancedFocusCastBarMixin, isImportant: boolean)
 ---@field HideGlow fun(self: AdvancedFocusCastBarMixin)
 ---@field LoadConditionsProhibitExecution fun(self: AdvancedFocusCastBarMixin): boolean
